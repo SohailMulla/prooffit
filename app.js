@@ -1,5 +1,5 @@
 import { createRuntime, createScriptedInference, createOpenAICompatibleInference } from "./runtime/agent-runtime.js";
-import { parseProfile, createSiteActions } from "./runtime/site-actions.js";
+import { parseProfile, createSiteActions, extractPdfText } from "./runtime/site-actions.js";
 
 const $ = (sel) => document.querySelector(sel);
 const site = createSiteActions({});
@@ -236,6 +236,26 @@ $("#parse-cv").addEventListener("click", () => {
   writeLS(K.profile, profile);
   renderCvStats();
   log(`<span class="who">cv</span> — parsed: ${profile.stats.skills} skills, ${profile.stats.projects} project lines`);
+});
+
+$("#cv-file").addEventListener("change", async (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const note = $("#cv-file-note");
+  note.textContent = `reading ${file.name}…`;
+  try {
+    const buf = await file.arrayBuffer();
+    const text = /pdf$/i.test(file.name) ? await extractPdfText(buf) : new TextDecoder().decode(buf);
+    if (!text || text.trim().length < 40) {
+      note.textContent = "could not read text from that file — it may be a scan. Paste the text instead.";
+      return;
+    }
+    $("#cv-text").value = text;
+    note.textContent = `${file.name}: ${text.length} characters read`;
+    $("#parse-cv").click();
+  } catch (err) {
+    note.textContent = `could not read that file: ${err.message}. Paste the text instead.`;
+  }
 });
 
 $("#sample-cv").addEventListener("click", () => {
