@@ -29,7 +29,8 @@
           <button id="parse-cv" class="primary small" type="button">Parse CV</button>
         </div>
       </div>
-      <p class="hint">Paste your CV text (or the text layer of your PDF). It is parsed in this tab and never uploaded.</p>
+      <p class="hint">Upload a PDF or paste the text. It is read in this tab and never uploaded.</p>
+      <div class="upload"><input type="file" id="cv-file" accept=".pdf,.txt,.md" /><span id="cv-file-note" class="hint"></span></div>
       <textarea id="cv-text" spellcheck="false" placeholder="Paste CV text here…"></textarea>
       <div id="cv-stats" class="chips"></div>
     </article>
