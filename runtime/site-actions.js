@@ -134,9 +134,13 @@ function requirementsFor(job) {
     if (/bachelor|b\.tech|b\.e\.|degree in|computer science degree|bs\/ms|master/.test(l) && l.length < 160) {
       found.set("Degree requirement", { label: "Degree requirement", weight: 1, kind: "degree" });
     }
-    if (/^(must have|you have|you will need|requirements?|qualifications?|what you|we require|proficien|experience with|strong |solid |hands.on)/.test(l) && l.length < 140) {
+    const isHeading = /^(what you.?ll do|what you will do|responsibilities|about (the|us|you)|the role|benefits|perks|why join|who we are|how to apply|nice to have|bonus points|equal opportunit|compensation|salary|location|apply now|job description|overview)[:.]?$/.test(l);
+    const looksLikeRequirement = /^(must have|you have|you will need|requirements?[:.]|qualifications?[:.]|we require|proficien|experience with|strong |solid |hands.on|knowledge of|familiar|at least \d|\d+\+? years)/.test(l);
+    if (!isHeading && looksLikeRequirement && l.length < 140) {
       const label = line.replace(/^[^a-z0-9]+/i, "").slice(0, 70);
-      if (label.length > 12) found.set(`line:${label.toLowerCase()}`, { label, weight: 1, kind: "line" });
+      const bare = label.toLowerCase().replace(/[:.\s]+$/, "");
+      const heading = /^(what you.?ll do|what you will do|responsibilities|about (the|us|you)|the role|benefits|perks|why join|who we are|how to apply|nice to have|overview|requirements|qualifications)$/.test(bare);
+      if (label.length > 12 && !heading) found.set(`line:${bare}`, { label, weight: 1, kind: "line" });
     }
   }
   return [...found.values()].sort((a, b) => b.weight - a.weight).slice(0, 14);
