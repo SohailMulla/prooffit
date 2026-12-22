@@ -53,6 +53,17 @@ const ROLE_ALLOW = /(developer|engineer|frontend|front[- ]end|backend|back[- ]en
 const ROLE_BLOCK = /(office assistant|sales|customer engineer|solutions engineer|solutions architect|support engineer|service desk|help ?desk|copywriter|writer|recruiter|support|accountant|marketing|seo specialist|content|customer service|admin|product manager|nurse|teacher|driver|data entry|virtual assistant|video editor|translator)/i;
 const LANG_BLOCK = /(german|deutsch|french|fran\u00e7ais|spanish|espa\u00f1ol|dutch|portuguese|italian|japanese|korean|mandarin|polish|russian|arabic|turkish|vietnamese|thai|indonesian|swedish|danish|norwegian|hebrew|greek|czech|romanian|hungarian|finnish)/i;
 
+// The visitor is in India. A posting locked to a country he cannot work from is
+// not a lead: keep India, APAC, Asia, worldwide and unqualified remote.
+const REGION_LOCK = /(united states|u\.s\.|usa\b|canada|united kingdom|\buk\b|england|london|germany|france|spain|netherlands|poland|portugal|ireland|brazil|mexico|argentina|colombia|chile|australia|new zealand|singapore|japan|korea|philippines|vietnam|thailand|indonesia|malaysia|pakistan|bangladesh|sri lanka|uae|dubai|israel|south africa|nigeria|kenya|egypt|turkey|emea|europe|latam|americas|nearshore|timezone|time zone)/i;
+const INDIA_OK = /(india|worldwide|anywhere|apac|asia|global)/i;
+export function indiaEligible(location, title) {
+  const loc = String(location || "").trim();
+  if (REGION_LOCK.test(String(title || ""))) return false;
+  if (INDIA_OK.test(loc)) return true;
+  return !loc || /^(remote|anywhere|worldwide|global|remote,? ?(worldwide|anywhere))$/i.test(loc);
+}
+
 const HEADINGS = [
   ["education", /^(education|academic|qualification)/i],
   ["experience", /^(experience|work experience|employment|internship|professional experience)/i],
@@ -285,6 +296,38 @@ export const SNAPSHOT_JOBS = [
   "source": "Remotive"
  },
  {
+  "id": "jobicy:150994",
+  "title": "Software Engineer - Secure Container Images",
+  "company": "Canonical",
+  "location": "Anywhere",
+  "remote": true,
+  "salary": "",
+  "tags": [
+   "Software Engineering",
+   "Senior"
+  ],
+  "description": "With more than 10 billion pulls , Canonical's container images are trusted by developers worldwide to build and run software securely and at scale. That trust rests on our commitment to hardened, production-ready images. We are advancing the state of the art with a new generation of Ubuntu-based container images we call \"rocks\": minimal images engineered for performance and usability and backed by long-term security commitments. As a member of the team, you will own the path from upstream source to published image, turning open source software into tested, signed, and continuously maintained artifacts that developers can deploy with confidence. This is fast-paced, multi-disciplinary software engineering. Because most of the software we package originates from third-party upstreams, you will work across a broad range of container technologies and hundreds of open source projects, often in several programming languages, integrating and maintaining them so they are easy to consume on Ubuntu. Automation is central to the role: you will build the pipelines that package, build, test, and publish images at scale. Your seniority in this role will reflect your software engineering experience and your ability to mentor and guide more junior colleagues. Location: This role is based in the EMEA region This role entails • Build and maintain a growing portfolio of high-quality, hardened container images • Design and operate automated CI/CD pipelines that build, test, scan, sign, publish, promote, and retire images across environments and architectures • Write tooling and tests to assess…",
+  "url": "https://jobicy.com/jobs/150994-software-engineer-secure-container-images",
+  "published": "2026-12-22T02:36:45+00:00",
+  "source": "Jobicy"
+ },
+ {
+  "id": "jobicy:151013",
+  "title": "Distributed Systems Testing Software Engineer, Python / Go",
+  "company": "Canonical",
+  "location": "Anywhere",
+  "remote": true,
+  "salary": "",
+  "tags": [
+   "QA & Testing",
+   "Any"
+  ],
+  "description": "Canonical is a leading provider of open source software and operating systems to the global enterprise and technology markets. Our platform, Ubuntu, is very widely used in breakthrough enterprise initiatives such as public cloud, data science, AI, engineering innovation, and IoT. Our customers include the world's leading public cloud and silicon providers, and industry leaders in many sectors. The company is a pioneer of global distributed collaboration, with 1200+ colleagues in 75+ countries and very few office-based roles. Teams meet two to four times yearly in person, in interesting locations around the world, to align on strategy and execution. The company is founder-led, profitable, and growing. We are hiring a Software Engineer for Distributed Systems Testing with a passion for building and validating resilient distributed systems. You drive the success of those leveraging Canonical’s Ubuntu and Juju to build multi-cloud deployable applications. We see quality engineering as a first class engineering practice and are looking for people who can bring deep engineering insights and a data driven approach to testing, test automation, reporting and data analytics. The Distributed Systems testing team at Canonical is responsible for the high quality of Canonical’s Cloud solutions based on for example Juju, Terraform, OpenStack, or Kubernetes. Systems are tested and deployed under highly diverse conditions, from bare metal in customer data centers to public clouds such as AWS, GCE, Azure. As a software engineer you will have the opportunity to develop CI pipelines which…",
+  "url": "https://jobicy.com/jobs/151013-distributed-systems-testing-software-engineer-python-go",
+  "published": "2026-12-22T02:36:07+00:00",
+  "source": "Jobicy"
+ },
+ {
   "id": "jobicy:153449",
   "title": "Software Engineer - Auth",
   "company": "Supabase",
@@ -321,106 +364,101 @@ export const SNAPSHOT_JOBS = [
   "source": "Remotive"
  },
  {
-  "id": "jobicy:163230",
-  "title": "Full Stack Software Engineer - AI Finance Agent",
-  "company": "BJAK",
-  "location": "Netherlands",
+  "id": "himalayas:https://himalayas.app/companies/dripworks-inc/jobs/zoho-developer-position",
+  "title": "Zoho Developer Position",
+  "company": "DripWorks, Inc",
+  "location": "India",
   "remote": true,
   "salary": "",
   "tags": [
-   "Software Engineering",
-   "Any"
+   "Software-Engineer",
+   "Software-Developer",
+   "Zoho-Developer",
+   "Integration-Developer",
+   "Technical-Support-Engineer"
   ],
-  "description": "About BJAK The original mission of BJAK is we believe people deserve smarter ways to plan, save and grow their money. This is the origin of our name. Started in 2019, we built the first mobile-first, insurance platform, enabling insurance to be accessible online by millions in the region. Today, its the leading insurance platform in Southeast Asia. Today, we are expanding ways to help people in the region — this includes spending, saving, investing, exchanging, travelling, and more. Our mission is help people get more from their money every day. We have teams working around the world, with over 20 nationalities from our offices and remotely, who truly enjoys their work. We are looking for the most talented and driven people we can find. We are looking for people who work for their passion, not counting hours. Who loves building great next-generation products, not status quo. Who cares about redefining how everyone around us can get the best financial applications, not for an exclusive few. If you're this person, we'd love to talk to you. The Role We are looking for full stack engineers to build fast across BJAK's AI Finance Agent. This role is for product-minded engineers who can move across frontend, backend, internal tools and customer journeys to turn ideas into working products quickly. What You'll Own • Build customer-facing and internal product features end to end. • Develop web flows, backend APIs, admin tools, dashboards and operational systems. • Support products across insurance, payments, savings, investing, travel and financial services. • Work with product,…",
-  "url": "https://jobicy.com/jobs/163230-full-stack-software-engineer-ai-finance-agent",
-  "published": "2026-12-20T02:47:46+00:00",
-  "source": "Jobicy"
+  "description": "This is a remote position. ****Work-from-Home India**** DripWorks Inc. is looking for a Software Engineer. We are currently expanding our support operations for our Zoho One Apps, and we are seeking technology enthusiasts to join our support team. Our team is comprised of people from various professional backgrounds, with our most successful team members having prior experience using, configuring, and troubleshooting modern business software. This role requires a deep understanding of cloud software architecture, strong technical expertise, and excellent leadership skills. Duties Team member for development on company projects around Zoho Inventory, integration with Veeqo, BigCommerce, MaxMind, ShipperHQ and CRM implementations and improvements Manage Dripworks staff expectations and goal setting throughout engagement Deliver tested and optimized code/automation workflows Escalate software bugs to Dripworks team admins Confidently share ideas and build solutions for process improvement while understanding that change takes time Ability to explain what an API is and talk about the different ways that applications \"speak\" to each other Provide technical leadership to guide and build a team of software engineers / contractors Develop and implement software architecture to align with product and business goals Foster a collaborative and innovative team culture to promote learning and improvement Project Management Collaborate with product managers, designers, and other stakeholders to define project requirements and priorities Coding and Development Participate in hands-on…",
+  "url": "https://himalayas.app/companies/dripworks-inc/jobs/zoho-developer-position?utm_source=api",
+  "published": 1797942082,
+  "source": "Himalayas"
  },
  {
-  "id": "jobicy:155840",
-  "title": "Full Stack Developer (Frontend-Focused) - Canada",
-  "company": "Brafton",
-  "location": "Canada",
+  "id": "himalayas:https://himalayas.app/companies/jumpcloud/jobs/software-engineer-developer-experience-india",
+  "title": "Software Engineer, Developer Experience - India",
+  "company": "JumpCloud",
+  "location": "India",
   "remote": true,
   "salary": "",
   "tags": [
-   "Software Engineering",
-   "Senior"
+   "Software-Engineer",
+   "Developer-Experience-Engineer",
+   "DevOps-Engineer",
+   "Platform-Engineer",
+   "Build-Engineer"
   ],
-  "description": "Brafton is one of the world's leading content marketing firms, with offices in Boston, London, Toronto and Sydney. We aspire to continually raise the bar on what people consider \"marketing content.\" We create result-focused strategies and content to drive SEO, social engagement and leads for our clients. Our teams continuously build expertise across new media formats, including video, blogs, infographics and web design. We're looking for a Full Stack Developer who loves building clean, performant interfaces and knows their way around a CMS well enough to make the backend work for the frontend, not against it. You'll spend most of your time in HTML, CSS/SASS, and JavaScript — building custom Gutenberg blocks, theming, and pixel-perfect implementations from design mockups — while staying comfortable enough in PHP and WordPress/Drupal internals to troubleshoot, extend, and integrate when needed. You'll work directly with our design and consulting teams to turn mockups into fast, accessible, well-crafted websites for clients across a range of industries. What You'll Do • Build custom WordPress themes, Gutenberg blocks (ACF or React-based), and plugins from provided designs • Translate mockups into responsive, accessible frontend code using HTML, CSS/SASS, and modern JavaScript • Work within Drupal for client sites that require it — theming, content types, and module-level troubleshooting • Diagnose and fix frontend and backend issues across a variety of CMS platforms • Collaborate directly with designers, consultants, and occasionally clients to solve problems and refine…",
-  "url": "https://jobicy.com/jobs/155840-full-stack-developer-frontend-focused-canada",
-  "published": "2026-12-20T02:46:48+00:00",
-  "source": "Jobicy"
+  "description": "All roles at JumpCloud ® are Remote unless otherwise specified in the Job Description. About JumpCloud ® JumpCloud ® is the AI-powered unified IT management platform designed to secure the modern workforce. By consolidating identity, device, and access management, JumpCloud provides intelligent, secure IT that scales from human users to autonomous AI agents. We help organizations around the globe eliminate complexity and turn AI risk into an optimized advantage, ensuring the right people and agents have secure access to the right resources at all times. JumpCloud is Intelligent, Secure IT. About the Role We're hiring a Software Engineer III to join the Developer Experience (DevEx) team within JumpCloud 's Cloud Platform organization. DevEx exists to make every JumpCloud engineer faster and safer. We own the paths code takes from a laptop to production: build systems, CI/CD pipelines, test infrastructure, developer tooling, and the internal developer platform. This is a hands-on engineering role. You'll write code most days, treat our engineers as your customers, and measure your success by how much friction you remove for them. What You'll Be Doing • Design, build, and maintain CI/CD pipelines (GitHub Actions, Argo CD) that are fast, reliable, and secure by default. • Write production-quality Go, Python, or TypeScript for internal tools, CLIs, platform APIs, and automation that teams use every day. • Build self-service golden paths so engineers can create a new service, environment, or pipeline in minutes, without filing tickets. • Improve build and test performance with…",
+  "url": "https://himalayas.app/companies/jumpcloud/jobs/software-engineer-developer-experience-india?utm_source=api",
+  "published": 1797931064,
+  "source": "Himalayas"
  },
  {
-  "id": "jobicy:163157",
-  "title": "Full Stack Engineer",
-  "company": "Vantage",
-  "location": "Canada",
+  "id": "himalayas:https://himalayas.app/companies/makerble/jobs/ruby-on-rails-developer",
+  "title": "Ruby on Rails Developer",
+  "company": "Makerble",
+  "location": "India",
   "remote": true,
   "salary": "",
   "tags": [
-   "Software Engineering",
-   "Any"
+   "Ruby-On-Rails-Developer",
+   "Backend-Engineer",
+   "Software-Engineer",
+   "Web-Developer",
+   "Full-Stack-Developer"
   ],
-  "description": "About the Role Vantage is looking for its next Full Stack Engineer to join our Product Development Team. As a Full Stack Engineer, you’ll work across the stack to build and maintain performant, scalable systems that power a key area of our platform. You’ll collaborate closely with other like minded engineers and product managers to deliver features that are technically robust and deeply user-focused. We’re looking for someone who shares our passion and is motivated by the impact great software can have on the user journey. This posting is for a new position (newly created role). Minimum Requirements • 3+ years of experience working across both the back and front end of SaaS (Software as a Service) products. • Experience with Javascript and its common frameworks such as React. • Experience designing and executing both unit and integration tests, with tools such as pytest, jest, react testing framework, etc. • Experience working with large data sets. • Experience monitoring application performance, debugging, and reviewing logs. • Familiarity working with Continuous Integrations and Continuous Delivery (CI/CD). • Familiarity working with cloud platforms such as Azure, GCP, and/or AWS. • Track record of successful collaboration with other engineering and product teams. Preferred Experience • BA in Computer Science, or Computer Engineering or similarly relevant degree and/or experience in the AdTech industry. • Proficiency with Python and Django (DRF and classic). • Proficiency with Typescript, React and Redux. Role Responsibilities • Write maintainable, performant code to…",
-  "url": "https://jobicy.com/jobs/163157-full-stack-engineer-11",
-  "published": "2026-12-19T02:50:24+00:00",
-  "source": "Jobicy"
+  "description": "1. Design, develop, and maintain efficient and reliable Ruby on Rails applications 2. Write clean, maintainable, and reusable code following coding standards and best practices. Implement and integrate RESTful APIs and third-party services to support frontend functionality 3. Perform thorough testing and debugging to identify and fix any issues or bugs 4. Collaborate with the frontend team to ensure seamless integration between frontend and backend components 5. Develop and optimize database schemas and queries for performance and scalability 6. Collaborate with cross-functional teams, including frontend developers, designers, and product managers, to understand project requirements and translate them into backend solutions 7. Optimize application performance and scalability, ensuring smooth and efficient operations 8. Stay up to date with the latest trends, tools, and advancements in Ruby on Rails and backend development 9. Collaborate with the DevOps team to deploy and maintain backend applications in production environments Makerble ® is a digital platform, built for nonprofits, that combines case management , surveys and outcomes reporting . We handle your admin so you can focus on impact. Originally posted on Himalayas",
+  "url": "https://himalayas.app/companies/makerble/jobs/ruby-on-rails-developer?utm_source=api",
+  "published": 1797928110,
+  "source": "Himalayas"
  },
  {
-  "id": "jobicy:163116",
-  "title": "Full Stack Engineer",
-  "company": "BJAK",
-  "location": "Spain",
-  "remote": true,
-  "salary": "",
-  "tags": [
-   "Software Engineering",
-   "Any"
-  ],
-  "description": "About BJAK The original mission of BJAK is we believe people deserve smarter ways to plan, save and grow their money. This is the origin of our name. Started in 2019, we built the first mobile-first, insurance platform, enabling insurance to be accessible online by millions in the region. Today, its the leading insurance platform in Southeast Asia. Today, we are expanding ways to help people in the region — this includes spending, saving, investing, exchanging, travelling, and more. Our mission is help people get more from their money every day. We have teams working around the world, with over 20 nationalities from our offices and remotely, who truly enjoys their work. We are looking for the most talented and driven people we can find. We are looking for people who work for their passion, not counting hours. Who loves building great next-generation products, not status quo. Who cares about redefining how everyone around us can get the best financial applications, not for an exclusive few. If you're this person, we'd love to talk to you. The Role We are looking for full stack engineers to build fast across BJAK's AI Neobank app. This role is for product-minded engineers who can move across frontend, backend, internal tools and customer journeys to turn ideas into working products quickly. What You'll Own • Build and ship full product features across frontend, backend, APIs and databases. • Create customer and internal workflows for onboarding, accounts, payments, rewards, travel, FX, support automation, KYC and risk. • Turn ambiguous product problems into working systems…",
-  "url": "https://jobicy.com/jobs/163116-full-stack-engineer-10",
-  "published": "2026-12-19T02:49:47+00:00",
-  "source": "Jobicy"
- },
- {
-  "id": "remoteok:1135269",
-  "title": "Front End Developer",
-  "company": "Acro Commerce",
-  "location": "Kelowna, Kelowna, British Columbia, Canada",
-  "remote": true,
-  "salary": "",
-  "tags": [
-   "education",
-   "customer support",
-   "exec",
-   "content writing",
-   "excel",
-   "golang"
-  ],
-  "description": "Career Opportunity Here's the corporate dribble HR made us put at the top: Acro Commerce is looking for a Front End Developer to build and maintain high-quality e-commerce experiences for our clients. That's done. Now here's what we really want. Someone who codes in React like it's their native tongue, but still talks to our crew comfortably and sometimes even the odd client. You can turn a Figma file into a fast, componentized, pixel-perfect build, and you notice when something's a few pixels off before anyone has to tell you. You're driven to do good work but don't take yourself too seriously while doing it. You also know your own code. You can walk us through a build that didn't go the way you planned, what you'd do differently, and you don't need your hand held to get there. That kind of honesty and low ego is how you got good in the first place. You must be able to provide example work. What You'll Do Build & Ship • Build and maintain front ends primarily in React, Next.js, and TypeScript, turning Figma designs into clean, componentized, well-tested code • Implement updates and revisions to existing websites and web applications • Work independently across multiple smaller tasks or larger builds with shifting priorities to meet deadlines Quality & Estimation • Produce high-quality work adhering to Acro Media standards and the Acro Media production process • Provide accurate estimates for the time required to fix a defect, complete a build, or add functionality to an existing application • Find and fix problems in code; this might not be your code, and your only hint…",
-  "url": "https://remoteOK.com/remote-jobs/remote-front-end-developer-acro-commerce-1135269",
-  "published": "2026-07-20T00:00:00+00:00",
-  "source": "RemoteOK"
- },
- {
-  "id": "himalayas:https://himalayas.app/companies/sofueled/jobs/front-end-developer-remote",
-  "title": "Front End Developer | Remote",
-  "company": "Sofueled",
+  "id": "remoteok:1137793",
+  "title": "Software Engineer AI Tooling",
+  "company": "Supabase",
   "location": "Remote",
   "remote": true,
   "salary": "",
   "tags": [
-   "Front-End-Developer",
-   "Frontend-Engineer",
-   "Web-Developer",
-   "UI-Engineer"
+   "dev",
+   "design",
+   "front end",
+   "customer support",
+   "testing",
+   "marketing"
   ],
-  "description": "This is a remote position. We’re building cool tech that actually makes an impact, and we need a front end dev like you on board. Let’s talk How to apply: Email your Resume along with your short intro to Requirements We’re Looking For: • 3+ years hands-on React.js experience • Solid with Redux/state management • Comfortable with API integrations • Experience deploying apps on AWS • Basic working experience with Svelte+ Storyblok • Can work solo or jam with the team. • Genuinely enjoys solving tech puzzles across the entire stack What You’ll Be Doing: • Building beautiful, responsive UIs for web and mobile • Debugging like a pro • Deploying and managing sites on AWS • Writing smart logic, optimizing performance, and thinking ahead • Sharing ideas, contributing to architecture, and helping us grow. Benefits Perks: • Fully remote: work from literally anywhere • Real projects that’ll level up your dev skills. Originally posted on Himalayas",
-  "url": "https://himalayas.app/companies/sofueled/jobs/front-end-developer-remote?utm_source=api",
-  "published": 1797942416,
-  "source": "Himalayas"
+  "description": "About Supabase Supabase is the Postgres development platform, built by developers for developers. We provide a complete backend solution including Database, Auth, Storage, Edge Functions, Realtime, and Vector Search. All services are deeply integrated and designed for growth. About the Role Weâre looking for a Software Engineer to join our AI Tooling team and help shape how developers and agents build with Supabase. You'll build and own our AI tooling, including agents, the MCP server, agent skills and the dashboard assistant, and as the space moves you'll build the tooling for new technologies too. You'll build it all eval-first: every tool ships with evals and metrics, so we know, with evidence, that it makes agents better rather than worse. You'll work closely with the Docs, CLI, Frontend and SDK teams, and with the AI Tooling Infrastructure engineers who run these services in production. Other teams contribute to AI Tooling to improve Supabase's agentic capabilities, and you'll help them do that while keeping the quality bar high. This role is ideal for someone who thrives in async, fast-paced environments and is excited about building developer tools that scale to millions. What Youâll Be Responsible For • Build and improve the AI tooling we run today, including the MCP server, agent skills, agents and the Assistant. • Make new Supabase products usable by agents from day one: tools, skills and evals for new product surfaces. Also build tooling for new AI technologies as they emerge: prototype quickly, evaluate honestly, and decide with the team what is worth…",
+  "url": "https://remoteOK.com/remote-jobs/remote-software-engineer-ai-tooling-supabase-1137793",
+  "published": "2026-11-13T00:00:15+00:00",
+  "source": "RemoteOK"
+ },
+ {
+  "id": "remoteok:1137527",
+  "title": "Senior Software Engineer II Applied AI",
+  "company": "Wrapbook",
+  "location": "Remote",
+  "remote": true,
+  "salary": "",
+  "tags": [
+   "dev",
+   "design",
+   "amazon",
+   "sys admin",
+   "backend",
+   "infosec"
+  ],
+  "description": "About Us: Wrapbook is the AI platform for production finance. Weâre building a system of action that puts finance teams in control of their whole production, from payroll, to spend, to accounting. Built for feature films, TV, and commercials, Wrapbook is trusted by teams at Netflix, Paramount, Anonymous Content, and more. With backing from Andreessen Horowitz, Bessemer Venture Partners, and Jeffrey Katzenberg's WndrCo, our team of 350+ is using AI to transform how finance teams work and empower them to do more with less. The Opportunity: Senior Software Engineer II, Applied AI (Remote - USA / Canada) We are looking for a Senior Software Engineer II, Applied AI to join our Agentic Systems team, where you'll build AI agents that automate workflows for teams across Wrapbook. You'll partner directly with internal teams like Marketing, Sales, Support, Operations and Finance to find high-leverage processes, then design, ship and iterate on agents that take real work off their plates. This is a chance to define how a 400+ person company runs on AI. You'll see the impact of your work every day, while shaping the patterns, tools and standards for how we build agents at Wrapbook. What Youâll Do: • Design and build production-grade AI agents with LangGraph that automate multi-step workflows for internal teams across Wrapbook • Deploy, run and scale agents on Amazon Bedrock AgentCore, using its runtime, memory, identity and gateway capabilities to make them secure and reliable, while tracking what they cost to run and keeping it efficient as usage grows • Partner with internal…",
+  "url": "https://remoteOK.com/remote-jobs/remote-senior-software-engineer-ii-applied-ai-wrapbook-1137527",
+  "published": "2026-10-15T16:00:03+00:00",
+  "source": "RemoteOK"
  }
 ];
 
@@ -472,6 +510,7 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
           if (ROLE_BLOCK.test(title)) return false;
           if (!ROLE_ALLOW.test(title)) return false;
           if (LANG_BLOCK.test(blob)) return false;
+          if (!indiaEligible(j.location, j.title)) return false;
           return true;
         };
 

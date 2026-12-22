@@ -54,10 +54,23 @@ const strip = (html) =>
 
 const indiaish = (loc) => /india|worldwide|anywhere|apac|asia|global/i.test(String(loc || ""));
 
+// The visitor is in India. A posting locked to a country he cannot work from is
+// not a lead, it is noise: it wastes a shortlist slot and makes the list look
+// like it was scraped without reading it. Keep India, APAC, Asia, worldwide and
+// unqualified remote; drop anything pinned to a country or region elsewhere.
+const REGION_LOCK = /(united states|u\.s\.|usa\b|canada|united kingdom|\buk\b|england|london|germany|france|spain|netherlands|poland|portugal|ireland|brazil|mexico|argentina|colombia|chile|australia|new zealand|singapore|japan|korea|philippines|vietnam|thailand|indonesia|malaysia|pakistan|bangladesh|sri lanka|uae|dubai|israel|south africa|nigeria|kenya|egypt|turkey|emea|europe|latam|americas|nearshore|timezone|time zone)/i;
+const bareRemote = (s) => !s || /^(remote|anywhere|worldwide|global|remote,? ?(worldwide|anywhere))$/i.test(s);
+function indiaEligible(location, title) {
+  const s = String(location || "").trim();
+  if (REGION_LOCK.test(String(title || ""))) return false;
+  if (indiaish(s)) return true;
+  return bareRemote(s);
+}
+
 // Engineering roles only. Adjacent titles are deliberately kept: a search for
 // "frontend developer" should still surface a web engineer or a full-stack role.
 const ROLE_ALLOW = /(developer|engineer|frontend|front[- ]end|backend|back[- ]end|full[- ]?stack|software|react|next\.?js|node\.?js|typescript|javascript|python|golang|java\b|devops|sre|mobile|android|ios|flutter|web|ui\b|programmer|sde\b|mern|mean\b)/i;
-const ROLE_BLOCK = /(office assistant|sales|customer engineer|solutions engineer|solutions architect|support engineer|service desk|help ?desk|copywriter|writer|recruiter|support|accountant|marketing|seo|content|customer service|admin|product manager|nurse|teacher|driver|data entry|virtual assistant|video editor|creative|executive assistant|paralegal|bookkeep|social media|business analyst|success manager|talent|sourcer|translator|interpreter)/i;
+const ROLE_BLOCK = /(compliance|mechanical|hardware|civil engineer|electrical|chemical|manufacturing|industrial|office assistant|sales|customer engineer|solutions engineer|solutions architect|support engineer|service desk|help ?desk|copywriter|writer|recruiter|support|accountant|marketing|seo|content|customer service|admin|product manager|manager|nurse|teacher|driver|data entry|virtual assistant|video editor|creative|executive assistant|paralegal|bookkeep|social media|business analyst|success manager|talent|sourcer|translator|interpreter|desarrollador|ingeniero)/i;
 const LANG_BLOCK = /(german|deutsch|fran[cç]ais|french|espa[nñ]ol|spanish|dutch|portugu[eê]s|portuguese|italiano|italian|japanese|korean|mandarin|polish|russian|arabic|turkish|vietnamese|thai|indonesian|swedish|danish|norwegian|hebrew|greek|czech|romanian|hungarian|finnish)/i;
 
 // What "the work this visitor asked for" looks like in a title, per role family.
@@ -110,7 +123,7 @@ function planFor(query) {
     general: ["developer", "engineer", "software", "javascript"]
   }[family];
   const searches = {
-    frontend: ["frontend", "react", "javascript"],
+    frontend: ["frontend", "react", "javascript", "full stack"],
     fullstack: ["full stack", "react", "node"],
     backend: ["backend", "node", "python"],
     data: ["data", "python", "analyst"],
@@ -124,20 +137,29 @@ function keep(job) {
   const title = String(job.title || "");
   const blob = `${title} ${String(job.description || "").slice(0, 600)}`;
   if (!title) return false;
+  if (/job template|template:|test job|sample job|placeholder|dummy/i.test(title)) return false;
   if (ROLE_BLOCK.test(title)) return false;
   if (!ROLE_ALLOW.test(title)) return false;
   if (LANG_BLOCK.test(blob)) return false;
   if (String(job.description || "").length < 120) return false;
+  if (!indiaEligible(job.location, title)) return false;
   return true;
 }
 
 async function fromJobicy(tags) {
-  const urls = tags.slice(0, 3).map((tag) => {
+  const urls = tags.slice(0, 5).map((tag) => {
     const url = new URL(JOBICY);
     url.searchParams.set("count", "50");
     url.searchParams.set("tag", tag);
     return url.toString();
   });
+  // Jobicy also filters by region, which is how its India/APAC slice is reached.
+  for (const geo of ["india", "apac"]) {
+    const url = new URL(JOBICY);
+    url.searchParams.set("count", "50");
+    url.searchParams.set("geo", geo);
+    urls.push(url.toString());
+  }
   const pages = await Promise.allSettled(urls.map((u) => getJson(u)));
   const out = [];
   for (const page of pages) {
@@ -166,7 +188,7 @@ async function fromJobicy(tags) {
 async function fromRemotive(searches) {
   const urls = [
     `${REMOTIVE}?category=software-dev&limit=50`,
-    ...searches.slice(0, 2).map((s) => `${REMOTIVE}?search=${encodeURIComponent(s)}&limit=30`)
+    ...searches.slice(0, 4).map((s) => `${REMOTIVE}?search=${encodeURIComponent(s)}&limit=30`)
   ];
   const pages = await Promise.allSettled(urls.map((u) => getJson(u)));
   const out = [];
@@ -222,18 +244,16 @@ async function fromRemoteOK(tags) {
   return out;
 }
 
-// Himalayas pages with a cursor (20 a page). Read a few pages rather than only
-// the newest twenty, which is a slice of whatever was posted that hour.
-async function fromHimalayas(pages = 4) {
+// Himalayas returns twenty a page. The cursor is sequential, the offset is not,
+// so read many pages in parallel rather than only the newest twenty. That is
+// what surfaces the India-located postings buried past the first few pages.
+async function fromHimalayas(pages = 30) {
+  const urls = Array.from({ length: pages }, (_, i) => `${HIMALAYAS}?limit=20&offset=${i * 20}`);
+  const responses = await Promise.allSettled(urls.map((u) => getJson(u, 8000)));
   const out = [];
-  let cursor = "";
-  for (let i = 0; i < pages; i += 1) {
-    let data;
-    try {
-      data = await getJson(`${HIMALAYAS}?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
-    } catch {
-      break;
-    }
+  for (const response of responses) {
+    if (response.status !== "fulfilled") continue;
+    const data = response.value;
     for (const j of data.jobs || []) {
       out.push({
         id: `himalayas:${j.guid || j.id || j.title}`,
@@ -250,8 +270,6 @@ async function fromHimalayas(pages = 4) {
         source: "Himalayas"
       });
     }
-    cursor = data.nextCursor;
-    if (!cursor) break;
   }
   return out;
 }
@@ -270,7 +288,7 @@ module.exports = async function handler(req, res) {
     remembered(`jobicy:${plan.tags.join(",")}`, () => fromJobicy(plan.tags)),
     remembered(`remotive:${plan.searches.join(",")}`, () => fromRemotive(plan.searches)),
     remembered(`remoteok:${plan.tags.join(",")}`, () => fromRemoteOK(plan.tags)),
-    remembered("himalayas:4", () => fromHimalayas(4))
+    remembered("himalayas:30", () => fromHimalayas(30))
   ]);
   const names = ["jobicy", "remotive", "remoteok", "himalayas"];
   let jobs = [];
