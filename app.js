@@ -12,27 +12,38 @@ let profile = readLS(K.profile, null);
 let settings = readLS(K.settings, { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", key: "" });
 let running = false;
 
-const SAMPLE_CV = `Sohail Mulla
-sohailmulla901@gmail.com · +91 90292 50589 · Mumbai, India
-github.com/SohailMulla
+const SAMPLE_CV = `Sohail Siraj Mulla
+sohailmulla901@gmail.com · Mumbra, Thane, Maharashtra, India
+linkedin.com/in/sohail-mulla-013733239 · github.com/SohailMulla · sohailmulla-portfolio.vercel.app
 
 SUMMARY
-Final-year Computer Science student building web products end to end.
-
-EDUCATION
-B.Tech, Computer Science — Mumbai University, 2026
-
-EXPERIENCE
-Web Developer Intern, Ihaan Technologies — Jun 2023 to Jul 2023
-Built internal dashboards and fixed production UI bugs.
+Computer Science and Engineering student (B.E. in IoT, Cybersecurity and Blockchain, expected June 2027) building web applications in React.js, Next.js, MongoDB and Supabase, a Flutter and Firebase mobile app, and ESP32/RFID IoT systems. Brings customer-facing experience from IDFC FIRST Bank, strong communication and problem-solving skills. Looking for a software developer or web developer role.
 
 PROJECTS
-Raise Your Issue — civic complaint tracker built with React, Next.js and MongoDB
-FoneZone — retail dashboard built with React, Supabase and Tailwind CSS
-Portfolio — personal site in Next.js, TypeScript and Three.js
+QRGrow (qrgrow.in) — AI-powered Google review platform for shop owners, built with React.js, Next.js, MongoDB and Supabase; customers scan a QR code and get multi-language review suggestions, and owners add social links to lift their Google Search and Maps presence.
+FoneZone — ERP and repair tracking system in React.js, Next.js, MongoDB and Supabase, with role-based dashboards for customers tracking live repair status, admin managing repairs and technicians posting job updates.
+Raise Your Issue — campus issue reporting app with a React and Vite front end and a Node.js and Express API on MongoDB; students upload a photo and tag the faculty or staff member responsible.
+RFID Attendance Management System — ESP32 and RFID campus attendance: students tap a card and attendance is recorded automatically.
+Expense Tracker — Flutter and Firebase mobile app that records and reviews daily expenses.
+Portfolio — personal site in Next.js, TypeScript and Three.js at sohailmulla-portfolio.vercel.app.
 
-SKILLS
-React, Next.js, TypeScript, JavaScript, Node.js, MongoDB, Supabase, Git, Tailwind, HTML, CSS`;
+TECHNICAL SKILLS
+Languages: Python, JavaScript, C, Java, HTML5, CSS3
+Web and databases: React.js, Next.js, Node.js, Express, MongoDB, Supabase, Firebase, REST APIs, responsive design
+Tools: Git, GitHub, Docker, VS Code, Android Studio
+IoT and embedded: ESP32, RFID, SPI/UART, PCB design (KiCad)
+Cloud and mobile: NumPy, Pandas, Scikit-learn, AWS and Google Cloud fundamentals, Flutter, Kotlin basics
+Security: network security fundamentals, blockchain technology
+
+EXPERIENCE
+Mobile Loan Sales Officer (FOS), IDFC FIRST Bank — Sep 2026 to Dec 2026
+Sold mobile loan products, explained loan terms and documents, guided customers through the application process, and kept accurate sales records while coordinating with internal bank teams.
+Web Development Intern, Ihaan Technologies — Jun 2023 to Jul 2023
+Built and maintained web pages with HTML, CSS and JavaScript, implemented responsive UI with the team and worked with Git version control.
+
+EDUCATION
+B.E. in Computer Science and Engineering (IoT, Cybersecurity and Blockchain), Lokmanya Tilak College of Engineering, University of Mumbai — 2024 to 2027 (expected)
+Diploma in Computer Engineering, A.R. Kalsekar Polytechnic (Anjuman-I-Islam), Panvel, MSBTE — 2021 to 2023`;
 
 function inferenceBadge() {
   const el = $("#inference-badge");

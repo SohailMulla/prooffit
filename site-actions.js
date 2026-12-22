@@ -38,6 +38,7 @@ const SKILLS = [
   { label: "Vue", aliases: ["vue", "nuxt"] },
   { label: "Angular", aliases: ["angular"] },
   { label: "React Native", aliases: ["react native"] },
+  { label: "Three.js", aliases: ["three.js", "threejs", "three js"] },
   { label: "Flutter", aliases: ["flutter", "dart"] },
   { label: "Kotlin", aliases: ["kotlin", "android"] },
   { label: "Swift", aliases: ["swift", "ios "] },
@@ -206,7 +207,7 @@ function draftFor(profile, job, fit) {
     "",
     `Hi ${job.company} team,`,
     "",
-    `I'm applying for ${job.title}. I'm a final-year Computer Science student and I build web products end to end. Below is what lines up with your posting, with the receipt from my CV.`,
+    `I'm applying for ${job.title}. I'm a Computer Science and Engineering student graduating in June 2027, and I build web products end to end. Below is what lines up with your posting, with the receipt from my CV.`,
     "",
     "What lines up:",
     ...(bullets.length ? bullets : ["- (no direct keyword match found — see the gaps below)"]),
@@ -585,11 +586,16 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
           if (/senior|staff|lead|principal|director|manager|sr\./.test(t)) s -= 14;
           return s;
         };
-        const detailOk = (j, fit) => Math.min(12, Math.max(0, (fit.total - 4) * 2));
+        const detailOk = (j, fit) => Math.min(10, Math.max(0, (fit.total - 4) * 2));
+        // Ordered by relevance to the search first (the stack that was asked for),
+        // then by coverage, then India-eligible and detailed postings. The card
+        // says so, because that order can put 60% above 75%.
         const scored = jobs
           .map((job) => {
             const fit = scoreFit(profile, job);
-            return { ...job, fit, stack: stackTier(job), rank: fit.score + geoOk(job) + discOk(job) + detailOk(job, fit) };
+            const stack = stackTier(job);
+            const rank = fit.score + geoOk(job) + discOk(job) + detailOk(job, fit);
+            return { ...job, fit, stack, rank };
           })
           .sort((a, b) => (b.stack - a.stack) || (b.fit.score - a.fit.score) || (b.rank - a.rank));
         state.scored = scored;
