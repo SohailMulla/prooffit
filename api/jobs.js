@@ -31,7 +31,7 @@ async function getJson(url, ms = 8000) {
 async function fromJobicy(q, geo) {
   const url = new URL(JOBICY);
   url.searchParams.set("count", "20");
-  if (q) url.searchParams.set("tag", q);
+  if (q) url.searchParams.set("tag", q.split(/\s+/)[0]);
   if (geo) url.searchParams.set("geo", geo);
   const data = await getJson(url.toString());
   const jobs = data.jobs || data.data || [];
