@@ -96,9 +96,11 @@ function renderShortlist(ranked) {
     const evidence = j.matched.slice(0, 4).map((m) => `<li><span class="k">${esc(m.requirement)}</span> — <span class="q">${esc(String(m.evidence).slice(0, 90))}</span></li>`).join("");
     const gaps = j.missing.length ? j.missing.map((m) => `<span class="chip gap">${esc(m)}</span>`).join("") : `<span class="chip ok">no gaps found</span>`;
     return `<div class="job">
-      <div class="job-top"><h3>${esc(j.title)} · ${esc(j.company)}</h3><span class="badge">${j.score}% coverage</span></div>
-      <div class="cov"><div class="cov-bar" style="width:${Math.max(4, Math.min(100, Math.round((j.evidenced / Math.max(j.total, 1)) * 100)))}%"></div></div>
-      <div class="meta"><b>${j.evidenced} of ${j.total}</b> requirements evidenced from your CV · ${j.total - j.evidenced} named gap${j.total - j.evidenced === 1 ? "" : "s"}</div>
+      <div class="job-top"><h3>${esc(j.title)} · ${esc(j.company)}</h3><span class="badge">${j.enoughDetail === false ? "not enough detail to score" : j.score + "% coverage"}</span></div>
+      ${j.enoughDetail === false
+        ? `<div class="meta">This posting states only ${j.total} requirement${j.total === 1 ? "" : "s"}, so no coverage is claimed. Read it yourself.</div>`
+        : `<div class="cov"><div class="cov-bar" style="width:${Math.max(4, Math.min(100, Math.round((j.evidenced / Math.max(j.total, 1)) * 100)))}%"></div></div>
+      <div class="meta"><b>${j.evidenced} of ${j.total}</b> requirements evidenced from your CV · ${j.total - j.evidenced} named gap${j.total - j.evidenced === 1 ? "" : "s"}</div>`}
       <ul class="evidence">${evidence || "<li>no matching CV line found</li>"}</ul>
       <div class="gaps">${gaps}</div>
     </div>`;
