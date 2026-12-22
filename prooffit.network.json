@@ -1,0 +1,100 @@
+{
+  "name": "prooffit",
+  "description": "Four specialist agents behind one conductor: find openings, score fit with CV evidence, draft the application, keep the tracker.",
+  "front_man": "conductor",
+  "max_steps": 8,
+  "llm_config": {
+    "default_model": "gpt-4o-mini",
+    "supported_providers": ["openai-compatible"],
+    "byok": true,
+    "note": "Model settings are hints. The caller's active router and model policy take precedence."
+  },
+  "private_context": {
+    "fields": ["profile.rawText"],
+    "note": "The CV text stays in this browser. It is never sent to a peer network and never leaves the origin except to the visitor's own router."
+  },
+  "tools": [
+    {
+      "name": "conductor",
+      "label": "Conductor",
+      "function": {
+        "description": "Front agent. Takes the visitor's job-hunt request, runs the pipeline in order and reports what each specialist found.",
+        "parameters": {
+          "type": "object",
+          "properties": { "query": { "type": "string", "description": "What the visitor is looking for, e.g. 'frontend developer, Mumbai, 6 LPA+'" } },
+          "required": ["query"],
+          "additionalProperties": true
+        }
+      },
+      "instructions": "You are the ProofFit conductor. Run the pipeline in order: searcher, then matcher, then writer for the best match, then tracker. Never invent openings or CV lines: every claim you repeat must come from a tool result. If a tool returns an error, say so plainly and stop rather than guessing.",
+      "tools": ["searcher", "matcher", "writer", "tracker"]
+    },
+    {
+      "name": "searcher",
+      "label": "Searcher",
+      "function": {
+        "description": "Finds live openings from public job APIs, filtered for India-eligible roles.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "query": { "type": "string", "description": "Role, skill or keyword to search" },
+            "geo": { "type": "string", "description": "Country or region filter, default india" },
+            "limit": { "type": "number", "description": "How many openings to return, 1-24" }
+          },
+          "required": ["query"],
+          "additionalProperties": true
+        }
+      },
+      "instructions": "Call website_search_jobs once with the visitor's role and location. Report the count and name the top openings with company and location. Say which source each opening came from. If the call returns sample data instead of live data, say that clearly.",
+      "tools": ["website_search_jobs"]
+    },
+    {
+      "name": "matcher",
+      "label": "Matcher",
+      "function": {
+        "description": "Scores every opening against the CV and returns evidence both ways: the CV line that matches each requirement, and the requirement that has no evidence.",
+        "parameters": {
+          "type": "object",
+          "properties": { "top": { "type": "number", "description": "How many ranked matches to return" } },
+          "additionalProperties": true
+        }
+      },
+      "instructions": "Call website_score_fit once. Report the best match with its evidenced requirements and its gaps. Never describe a fit without naming the CV line behind it.",
+      "tools": ["website_score_fit"]
+    },
+    {
+      "name": "writer",
+      "label": "Writer",
+      "function": {
+        "description": "Drafts a short application for one opening, built only from CV evidence.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "jobId": { "type": "string", "description": "Opening to write for; defaults to the best match" },
+            "tone": { "type": "string", "enum": ["direct", "warm"] }
+          },
+          "additionalProperties": true
+        }
+      },
+      "instructions": "Call website_draft_application once. Keep the draft short, quote only evidence that exists in the CV, and name the top gap honestly. Do not invent employers, dates or numbers.",
+      "tools": ["website_draft_application"]
+    },
+    {
+      "name": "tracker",
+      "label": "Tracker",
+      "function": {
+        "description": "Saves the chosen opening to the local pipeline and sets a follow-up date.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "jobId": { "type": "string", "description": "Opening to track" },
+            "days": { "type": "number", "description": "Days until follow-up, default 7" }
+          },
+          "additionalProperties": true
+        }
+      },
+      "instructions": "Call website_save_job once, then website_set_followup once. Report the pipeline state after saving, and say that it is stored only in this browser.",
+      "tools": ["website_save_job", "website_set_followup", "website_list_tracker"]
+    }
+  ]
+}
