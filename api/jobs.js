@@ -72,6 +72,51 @@ async function fromRemotive(q) {
   }));
 }
 
+
+async function fromRemoteOK(q) {
+  const data = await getJson("https://remoteok.com/api", 9000);
+  const first = String(q || "").toLowerCase().split(/\s+/)[0];
+  return (Array.isArray(data) ? data : [])
+    .filter((j) => j && j.position)
+    .slice(0, 25)
+    .map((j) => ({
+      id: `remoteok:${j.id || j.slug || j.position}`,
+      title: j.position,
+      company: j.company || "Unknown company",
+      location: j.location || "Remote",
+      remote: true,
+      type: "",
+      salary: j.salary_min ? `$${Math.round(j.salary_min / 1000)}k-$${Math.round((j.salary_max || j.salary_min) / 1000)}k` : "",
+      tags: (j.tags || []).slice(0, 8),
+      description: strip(j.description || "").slice(0, 4000),
+      url: j.url || j.apply_url || "",
+      published: j.date || "",
+      source: "RemoteOK"
+    }));
+}
+
+async function fromHimalayas(q) {
+  const data = await getJson("https://himalayas.app/jobs/api?limit=50", 9000);
+  const list = data.jobs || data.data || [];
+  const first = String(q || "").toLowerCase().split(/\s+/)[0];
+  return list
+    .slice(0, 25)
+    .map((j) => ({
+      id: `himalayas:${j.guid || j.id || j.title}`,
+      title: j.title || "Untitled role",
+      company: j.companyName || j.company || "Unknown company",
+      location: (j.locationRestrictions || []).join(", ") || "Remote",
+      remote: true,
+      type: j.employmentType || "",
+      salary: j.minSalary ? `${j.minSalary}-${j.maxSalary || ""} ${j.currency || ""}`.trim() : "",
+      tags: (j.categories || []).slice(0, 8),
+      description: strip(j.description || "").slice(0, 4000),
+      url: j.applicationLink || j.url || "",
+      published: j.pubDate || "",
+      source: "Himalayas"
+    }));
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Cache-Control", "s-maxage=600, stale-while-revalidate=3600");
@@ -81,11 +126,11 @@ module.exports = async function handler(req, res) {
   const limit = Math.min(Math.max(parseInt(params.get("limit") || "12", 10) || 12, 1), 24);
 
   const errors = [];
-  const batches = await Promise.allSettled([fromJobicy(q, geo), fromRemotive(q)]);
+  const batches = await Promise.allSettled([fromJobicy(q, geo), fromRemotive(q), fromRemoteOK(q), fromHimalayas(q)]);
   let jobs = [];
   for (const [i, b] of batches.entries()) {
     if (b.status === "fulfilled") jobs = jobs.concat(b.value);
-    else errors.push(`${i === 0 ? "jobicy" : "remotive"}: ${b.reason && b.reason.message}`);
+    else errors.push(`${["jobicy", "remotive", "remoteok", "himalayas"][i]}: ${b.reason && b.reason.message}`);
   }
 
   const seen = new Set();
