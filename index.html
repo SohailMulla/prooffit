@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ProofFit — an open agentic job hunt</title>
+<meta name="description" content="India-first job hunt that runs in your browser: four agents find openings, score fit against your CV with evidence both ways, draft the application and keep the tracker." />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>◎</text></svg>" />
+<link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="mark">◎</span> ProofFit <span class="tag">open agentic</span></div>
+  <nav>
+    <a href="./agent-manifest.json" target="_blank" rel="noreferrer">manifest</a>
+    <a href="./prooffit.network.json" target="_blank" rel="noreferrer">network</a>
+    <a href="https://github.com/SohailMulla/prooffit" target="_blank" rel="noreferrer">GitHub</a>
+    <button id="settings-btn" class="ghost" type="button">LLM</button>
+  </nav>
+</header>
+
+<main>
+  <section class="col left">
+    <article class="card">
+      <div class="card-head">
+        <h2>1 · Your CV</h2>
+        <div class="head-actions">
+          <button id="sample-cv" class="ghost small" type="button">Use sample</button>
+          <button id="parse-cv" class="primary small" type="button">Parse CV</button>
+        </div>
+      </div>
+      <p class="hint">Paste your CV text (or the text layer of your PDF). It is parsed in this tab and never uploaded.</p>
+      <textarea id="cv-text" spellcheck="false" placeholder="Paste CV text here…"></textarea>
+      <div id="cv-stats" class="chips"></div>
+    </article>
+
+    <article class="card">
+      <div class="card-head">
+        <h2>2 · Pipeline</h2>
+        <span id="inference-badge" class="badge">scripted planner</span>
+      </div>
+      <div class="graph" id="graph">
+        <div class="node" data-agent="conductor"><span class="dot"></span><b>Conductor</b><em>runs the chain</em></div>
+        <div class="chain">
+          <div class="node" data-agent="searcher"><span class="dot"></span><b>Searcher</b><em>live openings</em></div>
+          <span class="link" data-edge="searcher-matcher"></span>
+          <div class="node" data-agent="matcher"><span class="dot"></span><b>Matcher</b><em>evidence both ways</em></div>
+          <span class="link" data-edge="matcher-writer"></span>
+          <div class="node" data-agent="writer"><span class="dot"></span><b>Writer</b><em>tailored draft</em></div>
+          <span class="link" data-edge="writer-tracker"></span>
+          <div class="node" data-agent="tracker"><span class="dot"></span><b>Tracker</b><em>pipeline + follow-up</em></div>
+        </div>
+      </div>
+      <form id="run-form">
+        <input id="query" type="text" placeholder="frontend developer, Mumbai, 6 LPA+" autocomplete="off" />
+        <button class="primary" type="submit" id="run-btn">Run pipeline</button>
+      </form>
+      <div id="log" class="log" aria-live="polite"></div>
+    </article>
+  </section>
+
+  <section class="col right">
+    <article class="card">
+      <div class="card-head"><h2>Openings</h2><span id="openings-meta" class="badge">not run yet</span></div>
+      <div id="openings" class="list"><p class="empty">Run the pipeline to pull live openings.</p></div>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><h2>Fit, with evidence both ways</h2></div>
+      <div id="shortlist" class="list"><p class="empty">Every score here is backed by a CV line, and every gap is named.</p></div>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><h2>Application draft</h2><button id="copy-draft" class="ghost small" type="button" hidden>Copy</button></div>
+      <div id="draft"><p class="empty">A draft appears once the Writer agent has a scored opening.</p></div>
+    </article>
+
+    <article class="card">
+      <div class="card-head"><h2>Tracker</h2><span id="tracker-meta" class="badge">0 saved</span></div>
+      <div id="tracker" class="list"></div>
+    </article>
+  </section>
+</main>
+
+<footer>
+  <span>Openings come from Jobicy and Remotive public APIs, credited per listing. Everything else runs in this tab.</span>
+  <span><a href="./agent-manifest.json" target="_blank" rel="noreferrer">agent-manifest.json</a> · <a href="./agent-runtime.js" target="_blank" rel="noreferrer">agent-runtime.js</a> · MIT</span>
+</footer>
+
+<div id="settings" class="modal" hidden>
+  <div class="modal-card">
+    <div class="card-head"><h2>Bring your own model</h2><button id="close-settings" class="ghost small" type="button">Close</button></div>
+    <p class="hint">Optional. With a key, the agents use your OpenAI-compatible router. Without one, the same pipeline runs on a scripted planner so the site still works. The key stays in this browser and is sent only to the router you name.</p>
+    <label>Router base URL<input id="set-base" type="url" placeholder="https://api.openai.com/v1" /></label>
+    <label>Model<input id="set-model" type="text" placeholder="gpt-4o-mini" /></label>
+    <label>API key<input id="set-key" type="password" placeholder="sk-…" autocomplete="off" /></label>
+    <div class="head-actions"><button id="clear-key" class="ghost small" type="button">Forget key</button><button id="save-settings" class="primary small" type="button">Save</button></div>
+  </div>
+</div>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>
