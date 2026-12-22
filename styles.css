@@ -103,3 +103,6 @@ footer { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wr
   .chain { grid-template-columns: 1fr 10px 1fr; }
   .chain .node:nth-of-type(3), .chain .node:nth-of-type(4) { grid-column: span 1; }
 }
+
+.cov { height: 6px; background: #16202b; border-radius: 999px; overflow: hidden; margin: 8px 0 6px; }
+.cov-bar { height: 100%; background: linear-gradient(90deg, #14532d, #4ade80); border-radius: 999px; }
