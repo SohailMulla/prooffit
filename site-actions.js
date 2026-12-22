@@ -224,8 +224,10 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
         // Keep the board relevant: a listing must mention one of the role words.
         const roleWords = (q || "").toLowerCase().split(/\s+/).filter((w) => w.length > 2);
         if (live && roleWords.length) {
-          const relevant = jobs.filter((j) => roleWords.some((w) => `${j.title} ${j.description} ${(j.tags || []).join(" ")}`.toLowerCase().includes(w)));
-          if (relevant.length >= 4) jobs = relevant;
+          const titleHits = jobs.filter((j) => roleWords.some((w) => j.title.toLowerCase().includes(w)));
+          const bodyHits = jobs.filter((j) => roleWords.some((w) => `${j.description} ${(j.tags || []).join(" ")}`.toLowerCase().includes(w)));
+          if (titleHits.length >= 3) jobs = titleHits;
+          else if (titleHits.length + bodyHits.length >= 4) jobs = titleHits.concat(bodyHits.filter((j) => !titleHits.includes(j)));
         }
         state.jobs = jobs;
         state.live = live;
