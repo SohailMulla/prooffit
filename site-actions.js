@@ -5,8 +5,8 @@
 const SKILLS = [
   { label: "React", aliases: ["react", "react.js", "reactjs"] },
   { label: "Next.js", aliases: ["next.js", "nextjs", "next js"] },
-  { label: "TypeScript", aliases: ["typescript", "ts "] },
-  { label: "JavaScript", aliases: ["javascript", "js ", "es6"] },
+  { label: "TypeScript", aliases: ["typescript", "ts"] },
+  { label: "JavaScript", aliases: ["javascript", "js", "es6"] },
   { label: "Node.js", aliases: ["node.js", "nodejs", "node "] },
   { label: "Express", aliases: ["express.js", "expressjs", "express "] },
   { label: "Python", aliases: ["python", "django", "flask", "fastapi"] },
@@ -27,7 +27,7 @@ const SKILLS = [
   { label: "Git", aliases: ["git ", "github", "gitlab", "version control"] },
   { label: "Docker", aliases: ["docker", "container"] },
   { label: "Kubernetes", aliases: ["kubernetes", "k8s"] },
-  { label: "AWS", aliases: ["aws", "amazon web services", "ec2", "s3"] },
+  { label: "AWS", aliases: ["aws", "amazon web services", "aws lambda", "ec2"] },
   { label: "GCP", aliases: ["gcp", "google cloud"] },
   { label: "Azure", aliases: ["azure"] },
   { label: "Linux", aliases: ["linux", "unix", "bash", "shell"] },
@@ -40,7 +40,7 @@ const SKILLS = [
   { label: "React Native", aliases: ["react native"] },
   { label: "Three.js", aliases: ["three.js", "threejs", "three js"] },
   { label: "Flutter", aliases: ["flutter", "dart"] },
-  { label: "Kotlin", aliases: ["kotlin", "android"] },
+  { label: "Kotlin", aliases: ["kotlin"] },
   { label: "Swift", aliases: ["swift", "ios "] },
   { label: "Machine Learning", aliases: ["machine learning", "ml model", "scikit", "tensorflow", "pytorch"] },
   { label: "Data Analysis", aliases: ["pandas", "numpy", "data analysis", "power bi", "tableau", "ms excel", "excel "] },
@@ -75,6 +75,23 @@ const HEADINGS = [
 ];
 
 const clean = (s) => String(s || "").replace(/\s+/g, " ").trim();
+
+// "js" and "ts" are real aliases, but as plain substrings they match "students"
+// and "Node.js". Short alphanumeric aliases match on a word boundary instead.
+const ALIAS_RE = new Map();
+function matchesAlias(text, alias) {
+  const a = String(alias || "").trim();
+  if (!a) return false;
+  const hay = String(text || "").toLowerCase();
+  // Short whole words ("java", "ts", "css") match on a boundary so "java" stops
+  // matching "JavaScript"; longer or punctuated aliases ("node.js", "c++",
+  // "rest api", "prototyp") stay substrings.
+  if (a.length <= 5 && /^[a-z0-9]+$/i.test(a)) {
+    if (!ALIAS_RE.has(a)) ALIAS_RE.set(a, new RegExp(`\\b${a}\\b`, "i"));
+    return ALIAS_RE.get(a).test(hay);
+  }
+  return hay.includes(a.toLowerCase());
+}
 const wordish = (s) => clean(s).split(/\s+/).filter(Boolean).length;
 
 export function parseProfile(rawText) {
@@ -107,10 +124,17 @@ export function parseProfile(rawText) {
   }
 
   const lower = raw.toLowerCase();
+  // The receipt has to be the strongest line that names the skill: a project or
+  // a role, not the summary sentence and not the skills list. Prefer a line that
+  // carries the skill's own name over one that only carries a loose alias.
+  const worked = new Set([...buckets.projects, ...buckets.experience]);
   for (const skill of SKILLS) {
-    const hit = skill.aliases.find((alias) => lower.includes(alias));
+    const hit = skill.aliases.find((alias) => matchesAlias(lower, alias));
     if (!hit) continue;
-    const evidenceLine = lines.find((l) => l && skill.aliases.some((a) => l.toLowerCase().includes(a))) || "";
+    const primary = skill.aliases[0];
+    const named = lines.filter((l) => l && matchesAlias(l, primary));
+    const loose = lines.filter((l) => l && skill.aliases.some((a) => matchesAlias(l, a)));
+    const evidenceLine = named.find((l) => worked.has(l)) || named[0] || loose.find((l) => worked.has(l)) || loose[0] || "";
     profile.skills.push({ name: skill.label, evidence: evidenceLine || "(listed in skills section)", matchedOn: hit.trim() });
   }
 
@@ -131,9 +155,9 @@ function requirementsFor(job) {
   const tags = (job.tags || []).join(" ").toLowerCase();
   const found = new Map();
   for (const skill of SKILLS) {
-    const inTitle = skill.aliases.some((a) => title.includes(a));
-    const inBody = skill.aliases.some((a) => body.includes(a));
-    const inTags = skill.aliases.some((a) => tags.includes(a));
+    const inTitle = skill.aliases.some((a) => matchesAlias(title, a));
+    const inBody = skill.aliases.some((a) => matchesAlias(body, a));
+    const inTags = skill.aliases.some((a) => matchesAlias(tags, a));
     if (inTitle || inBody) found.set(skill.label, { label: skill.label, weight: inTitle ? 3 : inTags ? 2 : 1 });
   }
   // Requirement-shaped lines: bullets under requirements/qualifications headings,
