@@ -171,7 +171,9 @@ details > summary::-webkit-details-marker { display: none; }
 
 .chain { position: relative; display: grid; grid-template-columns: 1fr 34px 1fr 34px 1fr 34px 1fr; align-items: start; }
 .chain::before {
-  content: ""; position: absolute; left: 4px; right: 0; top: 4px; height: 1px; background: var(--rule);
+  content: ""; position: absolute; left: 4px; top: 4px; height: 1px; background: var(--rule);
+  /* stop the rail on the last dot: the columns are 1fr and the gaps are 34px */
+  right: calc((100% - 102px) / 4 - 4px);
 }
 .node .dot { margin-bottom: 9px; position: relative; z-index: 1; background: var(--paper); }
 .link { position: relative; height: 9px; overflow: visible; }
