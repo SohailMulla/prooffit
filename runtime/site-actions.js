@@ -220,7 +220,13 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
           if (res.ok) payload = await res.json();
         } catch { payload = null; }
         const live = Boolean(payload && payload.live && payload.jobs && payload.jobs.length);
-        const jobs = live ? payload.jobs : SAMPLE_JOBS;
+        let jobs = live ? payload.jobs : SAMPLE_JOBS;
+        // Keep the board relevant: a listing must mention one of the role words.
+        const roleWords = (q || "").toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+        if (live && roleWords.length) {
+          const relevant = jobs.filter((j) => roleWords.some((w) => `${j.title} ${j.description} ${(j.tags || []).join(" ")}`.toLowerCase().includes(w)));
+          if (relevant.length >= 4) jobs = relevant;
+        }
         state.jobs = jobs;
         state.live = live;
         state.sources = live ? payload.sources || [] : ["Sample data"];
