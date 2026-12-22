@@ -1,0 +1,276 @@
+import { createRuntime, createScriptedInference, createOpenAICompatibleInference } from "./runtime/agent-runtime.js";
+import { parseProfile, createSiteActions } from "./runtime/site-actions.js";
+
+const $ = (sel) => document.querySelector(sel);
+const site = createSiteActions({});
+const K = site.keys;
+const readLS = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || "null") ?? d; } catch { return d; } };
+const writeLS = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+let profile = readLS(K.profile, null);
+let settings = readLS(K.settings, { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", key: "" });
+let running = false;
+
+const SAMPLE_CV = `Sohail Mulla
+sohailmulla901@gmail.com · +91 90292 50589 · Mumbai, India
+github.com/SohailMulla
+
+SUMMARY
+Final-year Computer Science student building web products end to end.
+
+EDUCATION
+B.Tech, Computer Science — Mumbai University, 2026
+
+EXPERIENCE
+Web Developer Intern, Ihaan Technologies — Jun 2023 to Jul 2023
+Built internal dashboards and fixed production UI bugs.
+
+PROJECTS
+Raise Your Issue — civic complaint tracker built with React, Next.js and MongoDB
+FoneZone — retail dashboard built with React, Supabase and Tailwind CSS
+Portfolio — personal site in Next.js, TypeScript and Three.js
+
+SKILLS
+React, Next.js, TypeScript, JavaScript, Node.js, MongoDB, Supabase, Git, Tailwind, HTML, CSS`;
+
+function inferenceBadge() {
+  const el = $("#inference-badge");
+  el.textContent = settings.key ? `BYOK · ${settings.model}` : "scripted planner";
+}
+
+function renderCvStats() {
+  const box = $("#cv-stats");
+  if (!profile) { box.innerHTML = ""; return; }
+  const s = profile.stats || {};
+  const chips = [
+    `<span class="chip ok">${esc(profile.name || "name not found")}</span>`,
+    `<span class="chip">${s.skills || 0} skills</span>`,
+    `<span class="chip">${s.projects || 0} project lines</span>`,
+    `<span class="chip">${s.education || 0} education lines</span>`
+  ];
+  box.innerHTML = chips.join("");
+}
+
+function setNode(agent, state) {
+  const node = document.querySelector(`.node[data-agent="${agent}"]`);
+  if (node) node.dataset.state = state;
+}
+
+function setEdge(from, to, active) {
+  const edge = document.querySelector(`.link[data-edge="${from}-${to}"]`);
+  if (edge) edge.dataset.active = active ? "true" : "false";
+}
+
+function log(html) {
+  const box = $("#log");
+  const line = document.createElement("div");
+  line.className = "line";
+  line.innerHTML = html;
+  box.appendChild(line);
+  box.scrollTop = box.scrollHeight;
+}
+
+function resetRun() {
+  document.querySelectorAll(".node").forEach((n) => { n.dataset.state = ""; });
+  document.querySelectorAll(".link").forEach((l) => { l.dataset.active = "false"; });
+  $("#log").innerHTML = "";
+  $("#shortlist").innerHTML = `<p class="empty">Scoring runs once the Searcher brings openings back.</p>`;
+  $("#draft").innerHTML = `<p class="empty">A draft appears once the Writer agent has a scored opening.</p>`;
+  $("#openings").innerHTML = `<p class="empty">Searching…</p>`;
+}
+
+function renderOpenings(jobs, meta) {
+  $("#openings-meta").textContent = meta;
+  $("#openings").innerHTML = jobs.map((j) => `
+    <div class="job">
+      <div class="job-top"><h3>${esc(j.title)}</h3><span class="badge">${esc(j.source || "")}</span></div>
+      <div class="meta">${esc(j.company)} · ${esc(j.location || "location not given")}${j.salary ? " · " + esc(j.salary) : ""}</div>
+      ${j.url ? `<div class="meta"><a href="${esc(j.url)}" target="_blank" rel="noreferrer">open listing</a></div>` : ""}
+    </div>`).join("");
+}
+
+function renderShortlist(ranked) {
+  if (!ranked || !ranked.length) { $("#shortlist").innerHTML = `<p class="empty">No scored openings.</p>`; return; }
+  $("#shortlist").innerHTML = ranked.map((j) => {
+    const evidence = j.matched.slice(0, 4).map((m) => `<li><span class="k">${esc(m.requirement)}</span> — <span class="q">${esc(String(m.evidence).slice(0, 90))}</span></li>`).join("");
+    const gaps = j.missing.length ? j.missing.map((m) => `<span class="chip gap">${esc(m)}</span>`).join("") : `<span class="chip ok">no gaps found</span>`;
+    return `<div class="job">
+      <div class="job-top"><h3>${esc(j.title)} · ${esc(j.company)}</h3><span class="score ${j.score < 50 ? "low" : ""}">${j.score}</span></div>
+      <div class="meta">${j.evidenced} of ${j.total} requirements evidenced from your CV</div>
+      <ul class="evidence">${evidence || "<li>no matching CV line found</li>"}</ul>
+      <div class="gaps">${gaps}</div>
+    </div>`;
+  }).join("");
+}
+
+function renderDraft(draft) {
+  if (!draft) { $("#draft").innerHTML = `<p class="empty">No draft yet.</p>`; return; }
+  $("#copy-draft").hidden = false;
+  $("#draft").innerHTML = `<pre class="draft">${esc(draft.body)}</pre>`;
+}
+
+function renderTracker() {
+  const items = readLS(K.tracker, []);
+  $("#tracker-meta").textContent = `${items.length} saved`;
+  if (!items.length) { $("#tracker").innerHTML = `<p class="empty">Nothing saved yet.</p>`; return; }
+  const statuses = ["saved", "applied", "interview", "offer", "rejected"];
+  $("#tracker").innerHTML = items.map((i) => {
+    const due = i.followUpAt ? new Date(i.followUpAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "no follow-up";
+    return `<div class="tracker-row">
+      <div>
+        <div><b>${esc(i.title)}</b> <span class="meta">· ${esc(i.company)}</span></div>
+        <div class="due">score ${i.score ?? "–"} · ${i.evidenced ?? 0}/${i.total ?? 0} evidenced · follow-up ${esc(due)}</div>
+      </div>
+      <select data-id="${esc(i.id)}">${statuses.map((s) => `<option ${s === i.status ? "selected" : ""}>${s}</option>`).join("")}</select>
+    </div>`;
+  }).join("");
+  $("#tracker").querySelectorAll("select").forEach((sel) => {
+    sel.addEventListener("change", () => {
+      const items2 = readLS(K.tracker, []).map((i) => (i.id === sel.dataset.id ? { ...i, status: sel.value } : i));
+      writeLS(K.tracker, items2);
+      renderTracker();
+    });
+  });
+}
+
+async function runPipeline() {
+  if (running) return;
+  const query = $("#query").value.trim() || "frontend developer, Mumbai";
+  if (!profile) {
+    log(`<span class="who">conductor</span> — load your CV first, otherwise there is nothing to score against.`);
+    return;
+  }
+  running = true;
+  $("#run-btn").disabled = true;
+  resetRun();
+  log(`<span class="who">conductor</span> — running: ${esc(query)}`);
+
+  let network, manifest;
+  try {
+    [network, manifest] = await Promise.all([
+      fetch("./prooffit.network.json").then((r) => r.json()),
+      fetch("./agent-manifest.json").then((r) => r.json())
+    ]);
+  } catch (err) {
+    log(`<span class="tool">error</span> — could not load the network definition: ${esc(err.message)}`);
+    running = false; $("#run-btn").disabled = false; return;
+  }
+
+  const inference = settings.key
+    ? createOpenAICompatibleInference({ baseUrl: settings.baseUrl, apiKey: settings.key, model: settings.model })
+    : createScriptedInference();
+
+  const state = { profile, query, geo: "india" };
+  const runtime = createRuntime({ network, manifest, actions: site.actions, inference, state });
+
+  let currentAgent = "";
+  try {
+    for await (const ev of runtime.run(query)) {
+      if (ev.type === "agent_start") {
+        currentAgent = ev.agent;
+        setNode(ev.agent, "running");
+        if (ev.agent !== "conductor") log(`<span class="who">${esc(ev.agent)}</span> — started`);
+      } else if (ev.type === "text_delta") {
+        const box = $("#log");
+        let last = box.querySelector(`[data-stream="${ev.agent}"]`);
+        if (!last) {
+          last = document.createElement("div");
+          last.className = "line";
+          last.dataset.stream = ev.agent;
+          box.appendChild(last);
+        }
+        last.textContent += ev.text;
+        box.scrollTop = box.scrollHeight;
+      } else if (ev.type === "delegate") {
+        setEdge(ev.from === "conductor" ? "searcher-matcher" : "", "", false);
+        log(`<span class="who">${esc(ev.from)}</span> → <span class="tool">${esc(ev.to)}</span>`);
+      } else if (ev.type === "tool_call") {
+        log(`<span class="tool">${esc(ev.tool)}</span>(${esc(JSON.stringify(ev.args).slice(0, 120))})`);
+        if (ev.tool === "website_search_jobs") setEdge("searcher-matcher", "matcher", true);
+      } else if (ev.type === "tool_result") {
+        const r = ev.result || {};
+        if (ev.tool === "website_search_jobs") {
+          renderOpenings(r.jobs || [], r.live ? `live · ${(r.sources || []).join(", ")}` : "sample data");
+          setNode("searcher", "done");
+          setEdge("searcher-matcher", "matcher", true);
+        }
+        if (ev.tool === "website_score_fit") {
+          renderShortlist(r.ranked || []);
+          setNode("matcher", "done");
+          setEdge("matcher-writer", "writer", true);
+        }
+        if (ev.tool === "website_draft_application") {
+          renderDraft({ body: r.body, subject: r.subject });
+          setNode("writer", "done");
+          setEdge("writer-tracker", "tracker", true);
+        }
+        if (ev.tool === "website_save_job" || ev.tool === "website_set_followup") {
+          renderTracker();
+          setNode("tracker", "done");
+        }
+        if (r.error) log(`<span class="tool">${esc(ev.tool)}</span> failed: ${esc(r.error)}`);
+      } else if (ev.type === "agent_end") {
+        setNode(ev.agent, "done");
+      } else if (ev.type === "error") {
+        setNode(currentAgent || "conductor", "error");
+        log(`<span class="tool">error</span> — ${esc(ev.message)}`);
+      } else if (ev.type === "run_end") {
+        log(`<span class="who">done</span> — ${ev.invocations} agent runs, ${ev.toolCalls} tool calls`);
+      }
+    }
+  } catch (err) {
+    log(`<span class="tool">error</span> — ${esc(err.message)}`);
+  } finally {
+    running = false;
+    $("#run-btn").disabled = false;
+    renderTracker();
+  }
+}
+
+// --- wiring ---
+$("#parse-cv").addEventListener("click", () => {
+  const text = $("#cv-text").value.trim();
+  if (!text) { log("Paste your CV text first, or use the sample."); return; }
+  profile = parseProfile(text);
+  writeLS(K.profile, profile);
+  renderCvStats();
+  log(`<span class="who">cv</span> — parsed: ${profile.stats.skills} skills, ${profile.stats.projects} project lines`);
+});
+
+$("#sample-cv").addEventListener("click", () => {
+  $("#cv-text").value = SAMPLE_CV;
+  $("#parse-cv").click();
+});
+
+$("#run-form").addEventListener("submit", (e) => { e.preventDefault(); runPipeline(); });
+
+$("#copy-draft").addEventListener("click", async () => {
+  const text = $("#draft").querySelector("pre")?.textContent || "";
+  try { await navigator.clipboard.writeText(text); $("#copy-draft").textContent = "Copied"; setTimeout(() => ($("#copy-draft").textContent = "Copy"), 1500); } catch { /* clipboard blocked */ }
+});
+
+$("#settings-btn").addEventListener("click", () => {
+  $("#set-base").value = settings.baseUrl || "";
+  $("#set-model").value = settings.model || "";
+  $("#set-key").value = settings.key || "";
+  $("#settings").hidden = false;
+});
+$("#close-settings").addEventListener("click", () => { $("#settings").hidden = true; });
+$("#save-settings").addEventListener("click", () => {
+  settings = { baseUrl: $("#set-base").value.trim() || "https://api.openai.com/v1", model: $("#set-model").value.trim() || "gpt-4o-mini", key: $("#set-key").value.trim() };
+  writeLS(K.settings, settings);
+  inferenceBadge();
+  $("#settings").hidden = true;
+});
+$("#clear-key").addEventListener("click", () => {
+  settings = { ...settings, key: "" };
+  writeLS(K.settings, settings);
+  $("#set-key").value = "";
+  inferenceBadge();
+});
+
+if (profile) { $("#cv-text").value = profile.rawText || ""; }
+renderCvStats();
+renderTracker();
+inferenceBadge();
