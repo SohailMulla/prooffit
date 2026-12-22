@@ -632,6 +632,9 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
           for (const miss of job.fit.missing) {
             const label = String(miss.requirement || "");
             if (!label || label.length > 48) continue;
+            // Years-of-experience and degree lines are not learnable skills, so
+            // they stay out of the "what to close next" list.
+            if (/\b(years?|degree|bachelor|master|b\.?tech|b\.?e\.)\b/i.test(label)) continue;
             const key = label.toLowerCase();
             const prev = gapCounts.get(key);
             gapCounts.set(key, { label, count: (prev ? prev.count : 0) + 1 });

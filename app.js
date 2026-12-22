@@ -128,7 +128,7 @@ function renderNextSkills(rollup) {
   if (!items.length) { panel.hidden = true; return; }
   panel.hidden = false;
   list.innerHTML = items.map((s) => `<li><b>${esc(s.label)}</b><span>in ${s.count} of ${rollup.nextOf} postings</span></li>`).join("");
-  note.textContent = `Counted across the ${rollup.nextOf} postings this run matched: how often the gap appears, not a learning plan.`;
+  note.textContent = `Counted across the ${rollup.nextOf} postings this run matched. Experience and degree lines are left out because they are not learnable; this is a frequency count, not a learning plan.`;
 }
 
 function renderDraft(draft) {
