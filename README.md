@@ -34,7 +34,8 @@ On Vercel, `/api/jobs` runs as a function and live listings work.
 
 1. **CV in.** `parseProfile()` turns pasted CV text into skills, projects, education and experience, keeping the source line for every skill.
 2. **Search.** The Searcher calls `website_search_jobs`, which hits `/api/jobs`: Jobicy by tag, Remotive by category and search, Remote OK by tag, and Himalayas across a few cursor pages. India-eligible openings sort first, then the React / Next.js / full-stack titles. If a source rate-limits or fails, the list is topped up from a cached snapshot of real listings bundled with the site instead of showing an empty page.
-3. **Score.** The Matcher calls `website_score_fit`. Requirements are extracted from the posting; each one is looked up in the CV. Matched requirements carry their evidence line, unmatched ones are listed as gaps, and the score is the weighted share of requirements that have evidence.
+3. **Score.** The Matcher calls `website_score_fit`. Requirements are extracted from the posting; each one is looked up in the CV. A match shows both receipts: the sentence in the posting that asks for it and the CV line that answers it. Unmatched requirements are listed as gaps, and the score is the weighted share of requirements that have evidence.
+   For the best-matched posting it also works out the smallest set of closable gaps that would move the score furthest, with one buildable next step each, and says plainly that this is computed from the posting's own weights, not a prediction of getting hired.
 4. **Write.** The Writer calls `website_draft_application`, which builds the letter from matched evidence only and names the top gap in the letter itself.
 5. **Track.** The Tracker calls `website_save_job` and `website_set_followup`.
 

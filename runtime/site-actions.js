@@ -149,6 +149,92 @@ export function parseProfile(rawText) {
   return profile;
 }
 
+// The sentence in the posting that states a requirement, so a matched row can
+// show both receipts: what the posting asked for and what the CV answers.
+function sentenceAround(text, needle) {
+  const hay = String(text || "");
+  const i = hay.toLowerCase().indexOf(String(needle || "").toLowerCase());
+  if (i === -1) return "";
+  let start = i;
+  while (start > 0 && !/[.!?\n\u2022]/.test(hay[start - 1])) start -= 1;
+  let end = i + String(needle).length;
+  while (end < hay.length && !/[.!?\n\u2022]/.test(hay[end])) end += 1;
+  let out = hay.slice(start, end).replace(/^[^A-Za-z0-9]+/, "").replace(/\s+/g, " ").trim();
+  if (out.length > 240) out = `${out.slice(0, 240).replace(/\s\S*$/, "")}…`;
+  return out.length > 14 ? out : "";
+}
+
+// One concrete next move per skill. Kept short and buildable, because the point
+// is a thing to do this month, not advice.
+const NEXT_ACTIONS = {
+  docker: "Containerise FoneZone or QRGrow, add a Dockerfile and a compose file, and deploy the image.",
+  aws: "Deploy the Raise Your Issue API on Lambda or a small EC2 box and link the deployment in the README.",
+  gcp: "Put one project's database on Cloud SQL or Firestore and deploy the API to Cloud Run.",
+  azure: "Deploy the same API to Azure App Service once and write down the steps.",
+  kubernetes: "Run that container on a local kind or minikube cluster and commit the manifests.",
+  "ci/cd": "Add a GitHub Actions workflow that lints, tests and deploys on push to main.",
+  linux: "Move one project onto a Linux VPS or WSL, and document the setup commands.",
+  sql: "Move one project's Mongo collections to Postgres and ship a small SQL-backed feature.",
+  testing: "Add a Vitest or Jest suite to QRGrow with a handful of integration tests and run it in CI.",
+  redux: "Add Redux Toolkit state to one dashboard screen in FoneZone, replacing the local state.",
+  graphql: "Add a small GraphQL endpoint to Raise Your Issue and query it from the React app.",
+  typescript: "Convert the Raise Your Issue front end from JavaScript to TypeScript, strict mode on.",
+  vue: "Rebuild one QRGrow screen in Vue 3 so you can speak to the difference.",
+  angular: "Build one CRUD screen in Angular and compare it to the React version.",
+  php: "Add a small Laravel endpoint that serves the QRGrow review data.",
+  go: "Write a small Go service that proxies the job APIs and deploy it.",
+  java: "Write the same proxy service in Spring Boot to cover the Java line.",
+  python: "Add a Python service that scores postings, and call it from the site.",
+  mongodb: "Model one new collection with indexes and query patterns, and document why.",
+  "rest apis": "Publish the Raise Your Issue API with an OpenAPI file and a documented auth flow.",
+  figma: "Redraw one QRGrow screen in Figma before rebuilding it.",
+  agile: "Run a two-week board on one project with issues, estimates and a retro note.",
+  communication: "Write a short case study for QRGrow and publish it on the portfolio.",
+  "machine learning": "Ship one small model behind an endpoint, even a scikit-learn classifier.",
+  "data analysis": "Add a small analytics page to FoneZone with pandas or SQL aggregates.",
+  flutter: "Extend the Expense Tracker with a second screen and a real backend.",
+  firebase: "Move the Expense Tracker to Firestore with auth and rules.",
+  supabase: "Add row-level security and a second table to the FoneZone Supabase project.",
+  express: "Split the Raise Your Issue API into routers with validation and error middleware.",
+  git: "Open a pull request with review notes on your own repo, so the workflow is visible."
+};
+
+function nextAction(label) {
+  const key = String(label || "").toLowerCase().trim();
+  if (NEXT_ACTIONS[key]) return NEXT_ACTIONS[key];
+  const hit = Object.keys(NEXT_ACTIONS).find((k) => key.includes(k));
+  if (hit) return NEXT_ACTIONS[hit];
+  return `Build one small feature that uses ${label} and put the line on your CV with a link.`;
+}
+
+// Only requirements a project or a course can actually add. A "3+ years
+// experience" line is not closable by building something, and saying so is part
+// of the honesty of this panel.
+function isLearnable(label) {
+  const t = String(label || "");
+  if (t.length > 48) return false;
+  return !/\b(years?|degree|bachelor|master|b\.?tech|b\.?e\.)\b/i.test(t);
+}
+
+// Which missing requirements would move this posting's coverage furthest, in
+// the smallest number of additions. Computed from the posting's own weights.
+function stepsToTarget(fit, target = 90) {
+  const cap = fit.cap || 0;
+  const goal = Math.min(target, cap);
+  const total = fit.totalWeight || 0;
+  let earned = fit.earnedWeight || 0;
+  const pct = () => Math.min(Math.round((earned / Math.max(total, 1)) * 100), cap);
+  const candidates = fit.missing.filter((m) => isLearnable(m.requirement)).sort((a, b) => b.weight - a.weight);
+  const blocked = fit.missing.length - candidates.length;
+  const steps = [];
+  for (const miss of candidates) {
+    if (pct() >= goal) break;
+    earned += miss.weight;
+    steps.push({ requirement: miss.requirement, weight: miss.weight, after: pct(), action: nextAction(miss.requirement) });
+  }
+  return { target, cap, goal, current: fit.score, reachable: pct() >= goal, best: pct(), blocked, steps };
+}
+
 function requirementsFor(job) {
   const title = String(job.title || "").toLowerCase();
   const body = String(job.description || "").toLowerCase();
@@ -158,7 +244,11 @@ function requirementsFor(job) {
     const inTitle = skill.aliases.some((a) => matchesAlias(title, a));
     const inBody = skill.aliases.some((a) => matchesAlias(body, a));
     const inTags = skill.aliases.some((a) => matchesAlias(tags, a));
-    if (inTitle || inBody) found.set(skill.label, { label: skill.label, weight: inTitle ? 3 : inTags ? 2 : 1 });
+    if (inTitle || inBody) {
+      const bodyAlias = skill.aliases.find((a) => matchesAlias(body, a));
+      const posting = bodyAlias ? sentenceAround(job.description, bodyAlias) : "";
+      found.set(skill.label, { label: skill.label, weight: inTitle ? 3 : inTags ? 2 : 1, posting });
+    }
   }
   // Requirement-shaped lines: bullets under requirements/qualifications headings,
   // years-of-experience lines, degree lines. Each one counts as a requirement.
@@ -167,10 +257,10 @@ function requirementsFor(job) {
     const l = line.toLowerCase();
     const years = l.match(/(\d+)\s*\+?\s*years?/);
     if (years && /experience|industry|professional/.test(l)) {
-      found.set(`${years[1]}+ years experience`, { label: `${years[1]}+ years experience`, weight: 2, kind: "years" });
+      found.set(`${years[1]}+ years experience`, { label: `${years[1]}+ years experience`, weight: 2, kind: "years", posting: sentenceAround(job.description, years[0]) });
     }
     if (/bachelor|b\.tech|b\.e\.|degree in|computer science degree|bs\/ms|master/.test(l) && l.length < 160) {
-      found.set("Degree requirement", { label: "Degree requirement", weight: 1, kind: "degree" });
+      found.set("Degree requirement", { label: "Degree requirement", weight: 1, kind: "degree", posting: sentenceAround(job.description, "degree") });
     }
     const isHeading = /^(what you.?ll do|what you will do|responsibilities|key responsibilities|about (the|us|you|this role)|the role|the team|benefits|perks|what we offer|why join|who we are|who you are|how to apply|nice to have|bonus points|equal opportunit|compensation|salary|location|apply now|job description|overview|requirements|qualifications|must have|skills|about you|our stack|tech stack)[:.]?$/.test(l);
     const looksLikeRequirement = /^(must have|you have|you will need|requirements?[:.]|qualifications?[:.]|we require|proficien|experience with|strong |solid |hands.on|knowledge of|familiar|at least \d|\d+\+? years)/.test(l);
@@ -185,7 +275,7 @@ function requirementsFor(job) {
       // A line that only restates a skill already counted ("Strong proficiency in
       // React") is the same requirement twice, and it could never be matched.
       const already = SKILLS.some((sk) => sk.aliases.some((a) => bare.includes(a)) && found.has(sk.label));
-      if (label.length > 12 && !heading && !already) found.set(`line:${bare}`, { label, weight: 1, kind: "line" });
+      if (label.length > 12 && !heading && !already) found.set(`line:${bare}`, { label, weight: 1, kind: "line", posting: label });
     }
   }
   return [...found.values()].sort((a, b) => b.weight - a.weight).slice(0, 14);
@@ -203,9 +293,9 @@ export function scoreFit(profile, job) {
     const hit = byName.get(req.label);
     if (hit) {
       earned += req.weight;
-      matched.push({ requirement: req.label, evidence: hit.evidence, weight: req.weight });
+      matched.push({ requirement: req.label, evidence: hit.evidence, posting: req.posting || "", weight: req.weight });
     } else {
-      missing.push({ requirement: req.label, note: "no line in your CV backs this" });
+      missing.push({ requirement: req.label, weight: req.weight, posting: req.posting || "", note: "no line in your CV backs this" });
     }
   }
   const required = new Set(reqs.map((r) => r.label));
@@ -218,7 +308,9 @@ export function scoreFit(profile, job) {
   // shorter posting can be well matched without claiming a perfect fit.
   const cap = reqs.length >= 10 ? 100 : reqs.length >= 8 ? 90 : reqs.length >= 6 ? 80 : reqs.length >= 4 ? 62 : 0;
   const score = enoughDetail ? Math.min(raw, cap) : 0;
-  return { score, raw, enoughDetail, matched, missing, extra, total: reqs.length, evidenced: matched.length };
+  const totalWeight = reqs.reduce((sum, r) => sum + r.weight, 0);
+  const earnedWeight = matched.reduce((sum, m) => sum + m.weight, 0);
+  return { score, raw, cap, enoughDetail, matched, missing, extra, total: reqs.length, evidenced: matched.length, totalWeight, earnedWeight };
 }
 
 function draftFor(profile, job, fit) {
@@ -643,6 +735,13 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
         const nextSkills = [...gapCounts.values()]
           .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
           .slice(0, 3);
+        // The plan belongs to one posting: the best match if anything in it can
+        // be closed by building, otherwise the best match that can.
+        let planJob = null;
+        for (const j of scored.slice(0, 5)) {
+          const plan = stepsToTarget(j.fit);
+          if (plan.steps.length) { planJob = { id: j.id, title: j.title, company: j.company, ...plan }; break; }
+        }
         const top = Math.min(Math.max(Number(args.top) || 5, 1), scored.length || 1);
         return {
           ranked: scored.slice(0, top).map((j) => ({
@@ -657,11 +756,16 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
               .map((m) => m.requirement)
               .filter((r) => /^(react|next\.js|typescript|javascript|node\.js|vue|angular|react native)$/i.test(r))
               .slice(0, 3),
-            matched: j.fit.matched.map((m) => ({ requirement: m.requirement, evidence: m.evidence })),
+            matched: j.fit.matched.map((m) => ({ requirement: m.requirement, evidence: m.evidence, posting: m.posting || "" })),
             missing: j.fit.missing.map((m) => m.requirement),
+            learnableGaps: j.fit.missing.filter((m) => isLearnable(m.requirement)).length,
+            plan: planJob && planJob.id === j.id ? planJob : null,
             extra: j.fit.extra
           })),
           chosen: state.chosen ? { id: state.chosen.id, title: state.chosen.title, company: state.chosen.company } : null,
+          to90: state.chosen && state.chosen.fit && state.chosen.fit.enoughDetail
+            ? { id: state.chosen.id, title: state.chosen.title, company: state.chosen.company, ...stepsToTarget(state.chosen.fit) }
+            : null,
           nextSkills,
           nextOf: scored.length
         };

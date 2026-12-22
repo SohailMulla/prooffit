@@ -98,10 +98,32 @@ function renderOpenings(jobs, meta) {
     </div>`).join("");
 }
 
+function planBlock(plan) {
+  const steps = plan.steps.map((s) => `
+    <li>
+      <div class="plan-req"><b>${esc(s.requirement)}</b><span>${s.after}% after this</span></div>
+      <p class="plan-action">${esc(s.action)}</p>
+    </li>`).join("");
+  const short = plan.reachable
+    ? ""
+    : ` Closing these takes you to ${plan.best}%; the rest are experience requirements a project cannot add.`;
+  return `<div class="plan">
+    <p class="plan-title">What would take you to ${plan.goal}%</p>
+    <ol class="plan-list">${steps}</ol>
+    <p class="plan-note">Computed from this posting's own requirements and weights, not a prediction of getting hired.${short}</p>
+  </div>`;
+}
+
 function renderShortlist(ranked) {
   if (!ranked || !ranked.length) { $("#shortlist").innerHTML = `<p class="empty">No scored openings.</p>`; return; }
   $("#shortlist").innerHTML = ranked.map((j) => {
-    const evidence = j.matched.slice(0, 4).map((m) => `<li><span class="k">${esc(m.requirement)}</span><span class="q">${esc(String(m.evidence).slice(0, 120))}</span></li>`).join("");
+    const evidence = j.matched.slice(0, 4).map((m) => `<li>
+      <span class="k">${esc(m.requirement)}</span>
+      <span class="q">
+        <span class="receipt"><span class="side">CV</span>${esc(String(m.evidence).slice(0, 130))}</span>
+        ${m.posting ? `<span class="receipt posting"><span class="side">Posting</span>${esc(String(m.posting).slice(0, 160))}</span>` : ""}
+      </span>
+    </li>`).join("");
     const gaps = j.missing.length ? j.missing.map((m) => `<span class="chip">${esc(m)}</span>`).join("") : `<span class="chip ok">no gaps found</span>`;
     const stack = (j.stack || []).length ? `<span class="stack">${j.stack.map(esc).join(" · ")}</span>` : "";
     const enough = j.enoughDetail !== false;
@@ -116,6 +138,10 @@ function renderShortlist(ranked) {
       ${meta}
       <ul class="evidence">${evidence || `<li><span class="q">no matching CV line found</span></li>`}</ul>
       <div class="gaps">${gaps}</div>
+      ${j.plan ? planBlock(j.plan) : ""}
+      ${!j.plan && j.missing && j.missing.length && j.learnableGaps === 0
+        ? `<p class="plan-note alone">None of this posting's remaining gaps can be closed by building something: they are experience requirements.</p>`
+        : ""}
     </div>`;
   }).join("");
 }
