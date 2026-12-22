@@ -47,6 +47,10 @@ const SKILLS = [
   { label: "Communication", aliases: ["communication", "stakeholder", "written and verbal"] }
 ];
 
+const ROLE_ALLOW = /(developer|engineer|frontend|front-end|backend|back-end|full[- ]?stack|software|react|node\.?js|typescript|javascript|python|devops|sre|mobile|android|ios|flutter|analyst)/i;
+const ROLE_BLOCK = /(office assistant|sales|copywriter|writer|recruiter|support|accountant|marketing|seo specialist|content|customer service|admin|product manager|nurse|teacher|driver)/i;
+const LANG_BLOCK = /(german|deutsch|french|fran\u00e7ais|spanish|espa\u00f1ol|dutch|portuguese|italian|japanese|korean|mandarin|polish|russian|arabic|turkish|vietnamese|thai|indonesian|swedish|danish|norwegian|hebrew|greek|czech|romanian|hungarian|finnish)/i;
+
 const HEADINGS = [
   ["education", /^(education|academic|qualification)/i],
   ["experience", /^(experience|work experience|employment|internship|professional experience)/i],
@@ -170,6 +174,49 @@ function draftFor(profile, job, fit) {
   return { subject: `Application — ${job.title} at ${job.company}`, body: lines.join("\n"), evidenceUsed: fit.matched.map((m) => m.requirement) };
 }
 
+
+// PDF text extraction, in the browser: inflate each content stream with the
+// platform DecompressionStream and pull the text-showing operators out of it.
+export async function extractPdfText(buffer) {
+  const bytes = new Uint8Array(buffer);
+  const latin = new TextDecoder("latin1").decode(bytes);
+  const chunks = [];
+  const re = /stream\r?\n/g;
+  let m;
+  while ((m = re.exec(latin))) {
+    const start = m.index + m[0].length;
+    const end = latin.indexOf("endstream", start);
+    if (end === -1) continue;
+    const raw = bytes.subarray(start, end);
+    try {
+      const stream = new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate"));
+      const data = new Uint8Array(await new Response(stream).arrayBuffer());
+      const text = new TextDecoder("latin1").decode(data);
+      if (/Tj|TJ/.test(text)) chunks.push(text);
+    } catch { /* not a deflate stream; skip */ }
+  }
+  const source = chunks.length ? chunks.join("\n") : latin;
+  return pdfOperatorsToText(source);
+}
+
+function pdfOperatorsToText(source) {
+  const out = [];
+  const tokenRe = /\((?:\\.|[^\\()])*\)|\bT[dD]\b|\bT\*\b|\bET\b/g;
+  let line = "";
+  let m;
+  while ((m = tokenRe.exec(source))) {
+    const token = m[0];
+    if (token.startsWith("(")) {
+      line += token.slice(1, -1).replace(/\\([()\\])/g, "$1").replace(/\\[0-9]{3}/g, " ");
+    } else if (line.trim()) {
+      out.push(line.trim());
+      line = "";
+    }
+  }
+  if (line.trim()) out.push(line.trim());
+  return out.filter((l) => /[A-Za-z]/.test(l)).join("\n");
+}
+
 export const SAMPLE_JOBS = [
   { id: "sample:1", title: "Frontend Developer (React)", company: "Zeta Suite", location: "Mumbai, India (Hybrid)", remote: false, salary: "8-14 LPA", tags: ["react", "typescript", "tailwind"], description: "Build dashboards in React and TypeScript. Must have experience with REST APIs, Git, and modern CSS. Exposure to Next.js and testing with Jest is a plus. 1+ years experience preferred, freshers with strong projects considered.", url: "", published: "", source: "Sample" },
   { id: "sample:2", title: "Full Stack Engineer", company: "Nimbus Labs", location: "Bengaluru, India (Remote)", remote: true, salary: "10-18 LPA", tags: ["node", "react", "mongodb"], description: "Own features across a Node.js and React stack. You should be comfortable with MongoDB, REST APIs, authentication and deployment on AWS. Docker and CI/CD experience is a bonus.", url: "", published: "", source: "Sample" },
@@ -177,6 +224,108 @@ export const SAMPLE_JOBS = [
   { id: "sample:4", title: "React Native Developer", company: "Loop Mobility", location: "Remote, India", remote: true, salary: "9-15 LPA", tags: ["react native", "javascript", "firebase"], description: "Ship a consumer app in React Native with Firebase. JavaScript fundamentals, REST API integration, and Play Store release experience needed. TypeScript a plus.", url: "", published: "", source: "Sample" },
   { id: "sample:5", title: "Data Analyst", company: "Meridian Retail", location: "Mumbai, India (Hybrid)", remote: false, salary: "6-10 LPA", tags: ["sql", "python", "power bi"], description: "Turn retail data into decisions using SQL, Python and Power BI. Excel modelling, dashboards and stakeholder communication are core to the role. Experience with pandas and NumPy preferred.", url: "", published: "", source: "Sample" },
   { id: "sample:6", title: "Associate Product Engineer", company: "Kite Health", location: "Hyderabad, India (Remote)", remote: true, salary: "7-12 LPA", tags: ["next.js", "typescript", "supabase"], description: "Join a small team building patient-facing products in Next.js and TypeScript on Supabase. You should have shipped something real, be comfortable with Git, and care about accessibility and CSS detail.", url: "", published: "", source: "Sample" }
+];
+
+
+export const SNAPSHOT_JOBS = [
+ {
+  "id": "remotive:2091138",
+  "title": "Senior React Full-stack Developer",
+  "company": "Lemon.io",
+  "location": "USA, Canada, South Africa, Morocco, Europe, APAC, Latin America (LATAM), Western Asia (Middle East)",
+  "remote": true,
+  "salary": "",
+  "tags": [
+   ".Net",
+   "android",
+   "AWS",
+   "C++",
+   "fullstack",
+   "golang"
+  ],
+  "description": "  Lemon.io  helps companies in the US and Europe hire experienced engineers, from funded startups to teams like Klarna, Retool, and Pinterest. We\u2019ve been doing this since 2015, and more than 1,500 companies have hired engineers through us. \n  \u00a0  \n  What you get  \n \n Competitive rate, based on your seniority and skills \n We find the projects. No client hunting or rate negotiations. We match you manually based on your skills and preferences. \n Flexible schedule. Work async or with a small overlap with the team\u2019s hours. \n No micromanagement, no screen trackers \n Direct work with clients, most of them with technical backgrounds \n Ongoing support from your application through every project, plus a community of engineers from 75+ countries \n \n  \u00a0  \n  Who we\u2019re looking for   Senior Node &amp; React Developers with:  \n \n 5+ years of software development experience \n Relevant commercial experienc",
+  "url": "https://remotive.com/remote-jobs/software-development/senior-react-full-stack-developer-2091138",
+  "published": "2026-12-18T17:17:18",
+  "source": "Remotive"
+ },
+ {
+  "id": "remotive:2069746",
+  "title": "Tech Lead Full-Stack Rails Engineer",
+  "company": "Mitre Media",
+  "location": "USA, Canada, USA timezones",
+  "remote": true,
+  "salary": "$170k - $200k",
+  "tags": [
+   "api",
+   "CSS",
+   "docker",
+   "elasticsearch",
+   "fullstack",
+   "html"
+  ],
+  "description": "  About Mitre Media  \n  Mitre Media is redefining FinTech with AI-driven tools that empower millions of investors. Our portfolio, including Dividend.com and MutualFunds.com, leverages LLMs to deliver novel data insights and visually rich user experiences. For over a decade, we\u2019ve served individual investors, financial advisors, and top asset managers like BlackRock and Vanguard through our premium data, tools, and advertising solutions. Join our lean, entrepreneurial team to shape the future of AI-powered investing from your location \u00b13 hours from Eastern Time.  \n  Our users are deeply engaged, spending over 5 minutes per visit with a bounce rate below 10%, researching investments across hundreds of different categories. With 40 million brokerage accounts in the U.S., we take pride in building tools that make a real impact, fostering a culture of trust, innovation, and dynamism. If you\u2019r",
+  "url": "https://remotive.com/remote-jobs/software-development/tech-lead-full-stack-rails-engineer-2069746",
+  "published": "2026-12-14T20:34:41",
+  "source": "Remotive"
+ },
+ {
+  "id": "remotive:2091045",
+  "title": "Tier III Service Desk Engineer",
+  "company": "Unio Digital",
+  "location": "Worldwide",
+  "remote": true,
+  "salary": "",
+  "tags": [
+   "azure",
+   "cisco",
+   "security",
+   "video",
+   "documentation",
+   "hardware"
+  ],
+  "description": " Uni\u00f3 Digital is an Arizona-based managed service provider (MSP) delivering Managed IT Services, Low Voltage Cabling, Access Control, Video Surveillance, and Intrusion Services. We believe technology should be intuitive, not intimidating. \n \u00a0 \n We are looking for an experienced Tier 3 Service Desk Technician with exceptional problem-solving skills. You will serve as the escalation point within the team, resolving complex technical issues while also leading client onboarding and project initiatives. You are expected to be involved in direct end-user support when required. If you have a passion for ensuring top-quality user support and thrive in a collaborative environment, this role is for you. \n \u00a0 \n  Duties  \n \u00a0 \n \u00b7 \u00a0\u00a0\u00a0\u00a0\u00a0\u00a0  Lead and support our helpdesk environment for managed service clients \n \u00a0 \n \u00b7 \u00a0\u00a0\u00a0\u00a0\u00a0\u00a0  Coordinate and manage client projects, acting as a bridge between the technical ",
+  "url": "https://remotive.com/remote-jobs/information-technology/tier-iii-service-desk-engineer-2091045",
+  "published": "2026-12-07T01:10:52",
+  "source": "Remotive"
+ },
+ {
+  "id": "remotive:2091165",
+  "title": "Full-Stack Developer",
+  "company": "Fluence International, Inc.",
+  "location": "Worldwide",
+  "remote": true,
+  "salary": "$3.5k\u2013$5k/month",
+  "tags": [
+   "admin",
+   "api",
+   "AWS",
+   "backend",
+   "cloud",
+   "docker"
+  ],
+  "description": "  We\u2019re looking for a pragmatic, security-minded Full-Stack Developer to help build and scale Fluence\u2019s B2B products used by clinicians, researchers, and organizations in psychedelic-assisted therapy and mental health. You\u2019ll work closely with and report to our Senior AI &amp; Design Lead to turn product requirements into robust, secure, and well-documented applications, as well as maintain existing ones.  \n  What you\u2019ll do  \n \n \n  Build and maintain full-stack web applications using   React   and   Next.js  .  \n \n \n  Architect reliable, performant backends and APIs; familiarity with   AWS   (Lambda, ECS/Fargate, API Gateway, RDS/DynamoDB, S3, CloudFront, Cognito, etc.) is important. AWS Bedrock and AWS CloudTrail experience is a plus.  \n \n \n  Implement secure authentication, authorization, and role-based access for clinician, admin, and other user workflows.  \n \n \n  Design data models a",
+  "url": "https://remotive.com/remote-jobs/software-development/full-stack-developer-2091165",
+  "published": "2026-11-29T18:56:57",
+  "source": "Remotive"
+ },
+ {
+  "id": "remotive:2091179",
+  "title": "WordPress Theme & Plugin Developer",
+  "company": "Steward Web Development",
+  "location": "Americas, LATAM, Canada, USA timezones",
+  "remote": true,
+  "salary": "$57K - $67K",
+  "tags": [
+   "fullstack",
+   "wordpress",
+   "OOP",
+   "themes"
+  ],
+  "description": "   About the Role   \n  We're seeking a talented Fullstack WordPress Developer with strong expertise in custom theme and plugin development. You'll work on WordPress projects, including theme and plugin development, and potentially some Joomla projects (with appropriate support, depending on your familiarity).  \n   This is a contract role for full-time work over a 5 month contract.   \n  However, you'll work as if you were a full-time employee, participating in team meetings, communicating via Slack, and coordinating with other people on our team.  \n  Key Responsibilities  \n \u00a0 \n \n Build custom WordPress themes that closely match designs with meticulous attention to detail \n Develop custom WordPress plugins with clean, well-structured code \n Take ownership of WordPress projects from concept to completion \n Refactor and update existing themes and templates \n Address other occasional full-sta",
+  "url": "https://remotive.com/remote-jobs/software-development/wordpress-theme-plugin-developer-2091179",
+  "published": "2026-11-24T10:31:32",
+  "source": "Remotive"
+ }
 ];
 
 function makeStorage() {
@@ -220,7 +369,17 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
           if (res.ok) payload = await res.json();
         } catch { payload = null; }
         const live = Boolean(payload && payload.live && payload.jobs && payload.jobs.length);
-        let jobs = live ? payload.jobs : SAMPLE_JOBS;
+        const titleOk = (j) => {
+          const t = String(j.title || "").toLowerCase();
+          const blob = `${t} ${String(j.description || "").slice(0, 400)}`;
+          if (ROLE_BLOCK.test(t) && !ROLE_ALLOW.test(t)) return false;
+          if (!ROLE_ALLOW.test(t)) return false;
+          if (LANG_BLOCK.test(blob)) return false;
+          return true;
+        };
+        let jobs = (live ? payload.jobs : SAMPLE_JOBS).filter(titleOk);
+        let usedSnapshot = false;
+        if (jobs.length < 3) { jobs = SNAPSHOT_JOBS.filter(titleOk); usedSnapshot = true; }
         // Keep the board relevant: a listing must mention one of the role words.
         const roleWords = (q || "").toLowerCase().split(/\s+/).filter((w) => w.length > 2);
         if (live && roleWords.length) {
@@ -230,7 +389,8 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
           else if (titleHits.length + bodyHits.length >= 4) jobs = titleHits.concat(bodyHits.filter((j) => !titleHits.includes(j)));
         }
         state.jobs = jobs;
-        state.live = live;
+        state.live = live && !usedSnapshot;
+        state.snapshot = usedSnapshot;
         state.sources = live ? payload.sources || [] : ["Sample data"];
         state.query = q;
         state.geo = geo;
@@ -238,7 +398,7 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
           count: jobs.length,
           live,
           sources: state.sources,
-          note: live ? "Live listings from public job APIs." : "Live sources did not answer, so these are sample openings bundled with the site.",
+          note: usedSnapshot ? "Live sources came back thin or off-role, so this is a cached snapshot of real listings bundled with the site." : live ? "Live listings from public job APIs, filtered to roles in your discipline." : "Live sources did not answer, so these are sample openings bundled with the site.",
           jobs: jobs.map((j) => ({ id: j.id, title: j.title, company: j.company, location: j.location, salary: j.salary, source: j.source, url: j.url }))
         };
       }
@@ -252,7 +412,8 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
         const profile = state.profile;
         if (!profile) throw new Error("no CV parsed yet — the visitor needs to load a CV first");
         const jobs = state.jobs || [];
-        const scored = jobs.map((job) => ({ ...job, fit: scoreFit(profile, job) })).sort((a, b) => b.fit.score - a.fit.score);
+        const geoOk = (j) => (/india|worldwide|anywhere|apac|asia/i.test(String(j.location || "")) ? 12 : 0);
+        const scored = jobs.map((job) => ({ ...job, fit: scoreFit(profile, job), rank: scoreFit(profile, job).score + geoOk(job) })).sort((a, b) => b.rank - a.rank);
         state.scored = scored;
         state.chosen = scored[0] || null;
         const top = Math.min(Math.max(Number(args.top) || 5, 1), scored.length || 1);
