@@ -369,24 +369,22 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
           if (res.ok) payload = await res.json();
         } catch { payload = null; }
         const live = Boolean(payload && payload.live && payload.jobs && payload.jobs.length);
+        const roleWords = (q || "").toLowerCase().split(/\s+/).filter((w) => w.length > 2);
         const titleOk = (j) => {
-          const t = String(j.title || "").toLowerCase();
-          const blob = `${t} ${String(j.description || "").slice(0, 400)}`;
-          if (ROLE_BLOCK.test(t) && !ROLE_ALLOW.test(t)) return false;
-          if (!ROLE_ALLOW.test(t)) return false;
+          const title = String(j.title || "").toLowerCase();
+          const blob = `${title} ${String(j.description || "").slice(0, 400)}`;
+          if (ROLE_BLOCK.test(title) && !ROLE_ALLOW.test(title)) return false;
+          if (!ROLE_ALLOW.test(title)) return false;
           if (LANG_BLOCK.test(blob)) return false;
           return true;
         };
-        let jobs = (live ? payload.jobs : SAMPLE_JOBS).filter(titleOk);
+        const roleOk = (j) => !roleWords.length || roleWords.some((w) => `${j.title} ${j.description} ${(j.tags || []).join(" ")}`.toLowerCase().includes(w));
+
+        let jobs = (live ? payload.jobs : SAMPLE_JOBS).filter(titleOk).filter(roleOk);
         let usedSnapshot = false;
-        if (jobs.length < 3) { jobs = SNAPSHOT_JOBS.filter(titleOk); usedSnapshot = true; }
-        // Keep the board relevant: a listing must mention one of the role words.
-        const roleWords = (q || "").toLowerCase().split(/\s+/).filter((w) => w.length > 2);
-        if (live && roleWords.length) {
-          const titleHits = jobs.filter((j) => roleWords.some((w) => j.title.toLowerCase().includes(w)));
-          const bodyHits = jobs.filter((j) => roleWords.some((w) => `${j.description} ${(j.tags || []).join(" ")}`.toLowerCase().includes(w)));
-          if (titleHits.length >= 3) jobs = titleHits;
-          else if (titleHits.length + bodyHits.length >= 4) jobs = titleHits.concat(bodyHits.filter((j) => !titleHits.includes(j)));
+        if (jobs.length < 4) {
+          const cached = SNAPSHOT_JOBS.filter(titleOk).filter(roleOk);
+          if (cached.length > jobs.length) { jobs = cached; usedSnapshot = true; }
         }
         state.jobs = jobs;
         state.live = live && !usedSnapshot;
