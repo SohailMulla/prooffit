@@ -5,82 +5,129 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>ProofFit — an open agentic job hunt</title>
 <meta name="description" content="India-first job hunt that runs in your browser: four agents find openings, score fit against your CV with evidence both ways, draft the application and keep the tracker." />
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>◎</text></svg>" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='34' fill='none' stroke='%238a6a1f' stroke-width='9'/></svg>" />
 <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><span class="mark">◎</span> ProofFit <span class="tag">open agentic</span></div>
+  <a class="brand" href="./"><span class="mark" aria-hidden="true"></span>ProofFit</a>
   <nav>
-    <a href="./agent-manifest.json" target="_blank" rel="noreferrer">manifest</a>
-    <a href="./prooffit.network.json" target="_blank" rel="noreferrer">network</a>
+    <a class="optional" href="./agent-manifest.json" target="_blank" rel="noreferrer">manifest</a>
+    <a class="optional" href="./prooffit.network.json" target="_blank" rel="noreferrer">network</a>
     <a href="https://github.com/SohailMulla/prooffit" target="_blank" rel="noreferrer">GitHub</a>
-    <button id="settings-btn" class="ghost" type="button">LLM</button>
+    <button id="settings-btn" class="linkish" type="button">Model</button>
   </nav>
 </header>
 
 <main>
-  <section class="col left">
-    <article class="card">
-      <div class="card-head">
-        <h2>1 · Your CV</h2>
-        <div class="head-actions">
-          <button id="sample-cv" class="ghost small" type="button">Use sample</button>
-          <button id="parse-cv" class="primary small" type="button">Parse CV</button>
-        </div>
-      </div>
-      <p class="hint">Upload a PDF or paste the text. It is read in this tab and never uploaded.</p>
-      <div class="upload"><input type="file" id="cv-file" accept=".pdf,.txt,.md" /><span id="cv-file-note" class="hint"></span></div>
-      <textarea id="cv-text" spellcheck="false" placeholder="Paste CV text here…"></textarea>
-      <div id="cv-stats" class="chips"></div>
-    </article>
-
-    <article class="card">
-      <div class="card-head">
-        <h2>2 · Pipeline</h2>
-        <span id="inference-badge" class="badge">scripted planner</span>
-      </div>
-      <div class="graph" id="graph">
-        <div class="node" data-agent="conductor"><span class="dot"></span><b>Conductor</b><em>runs the chain</em></div>
-        <div class="chain">
-          <div class="node" data-agent="searcher"><span class="dot"></span><b>Searcher</b><em>live openings</em></div>
-          <span class="link" data-edge="searcher-matcher"></span>
-          <div class="node" data-agent="matcher"><span class="dot"></span><b>Matcher</b><em>evidence both ways</em></div>
-          <span class="link" data-edge="matcher-writer"></span>
-          <div class="node" data-agent="writer"><span class="dot"></span><b>Writer</b><em>tailored draft</em></div>
-          <span class="link" data-edge="writer-tracker"></span>
-          <div class="node" data-agent="tracker"><span class="dot"></span><b>Tracker</b><em>pipeline + follow-up</em></div>
-        </div>
-      </div>
-      <form id="run-form">
-        <input id="query" type="text" placeholder="frontend developer, Mumbai, 6 LPA+" autocomplete="off" />
-        <button class="primary" type="submit" id="run-btn">Run pipeline</button>
-      </form>
-      <div id="log" class="log" aria-live="polite"></div>
-    </article>
+  <section class="intro">
+    <p class="eyebrow">An open agentic job hunt</p>
+    <h1>Find the openings you can actually get, with the receipt for every claim.</h1>
+    <p class="lede">Four agents search public job boards, score each opening against your CV, show the line behind every match and the gap behind every miss, then draft the application and keep the pipeline. Everything runs in this tab.</p>
   </section>
 
-  <section class="col right">
-    <article class="card">
-      <div class="card-head"><h2>Openings</h2><span id="openings-meta" class="badge">not run yet</span></div>
-      <div id="openings" class="list"><p class="empty">Run the pipeline to pull live openings.</p></div>
-    </article>
+  <div class="layout">
+    <div class="col-main">
+      <section class="panel">
+        <details id="cv-panel" open>
+          <summary class="panel-head">
+            <span class="step">01</span>
+            <h2>Your CV</h2>
+            <span id="cv-stats" class="stats"></span>
+          </summary>
+          <div class="panel-body">
+            <p class="hint">Upload a PDF or paste the text. It is read in this tab and never uploaded.</p>
+            <div class="cv-actions">
+              <label class="file">Upload PDF<input type="file" id="cv-file" accept=".pdf,.txt,.md" /></label>
+              <button id="sample-cv" class="quiet" type="button">Use sample</button>
+              <button id="parse-cv" class="solid small" type="button">Parse CV</button>
+            </div>
+            <p id="cv-file-note" class="hint"></p>
+            <textarea id="cv-text" spellcheck="false" placeholder="Paste CV text here…"></textarea>
+          </div>
+        </details>
+      </section>
 
-    <article class="card">
-      <div class="card-head"><h2>Fit, with evidence both ways</h2><span class="badge">stack fit, then coverage</span></div>
-      <div id="shortlist" class="list"><p class="empty">Every score here is backed by a CV line, and every gap is named.</p></div>
-    </article>
+      <section class="panel">
+        <div class="panel-head">
+          <span class="step">02</span>
+          <h2>Run</h2>
+          <span id="inference-badge" class="tag">scripted planner</span>
+        </div>
 
-    <article class="card">
-      <div class="card-head"><h2>Application draft</h2><button id="copy-draft" class="ghost small" type="button" hidden>Copy</button></div>
-      <div id="draft"><p class="empty">A draft appears once the Writer agent has a scored opening.</p></div>
-    </article>
+        <div class="graph" id="graph">
+          <div class="node node-conductor" data-agent="conductor">
+            <span class="dot"></span><b>Conductor</b><em>runs the chain</em>
+          </div>
+          <div class="chain">
+            <div class="node" data-agent="searcher"><span class="dot"></span><b>Searcher</b><em>live openings</em></div>
+            <span class="link" data-edge="searcher-matcher"><i></i></span>
+            <div class="node" data-agent="matcher"><span class="dot"></span><b>Matcher</b><em>evidence both ways</em></div>
+            <span class="link" data-edge="matcher-writer"><i></i></span>
+            <div class="node" data-agent="writer"><span class="dot"></span><b>Writer</b><em>tailored draft</em></div>
+            <span class="link" data-edge="writer-tracker"><i></i></span>
+            <div class="node" data-agent="tracker"><span class="dot"></span><b>Tracker</b><em>pipeline and follow-up</em></div>
+          </div>
+        </div>
 
-    <article class="card">
-      <div class="card-head"><h2>Tracker</h2><span id="tracker-meta" class="badge">0 saved</span></div>
-      <div id="tracker" class="list"></div>
-    </article>
-  </section>
+        <div class="run-bar" id="run-bar">
+          <form id="run-form">
+            <input id="query" type="text" placeholder="frontend developer, Mumbai, 6 LPA+" autocomplete="off" aria-label="Role to search for" />
+            <button class="solid" type="submit" id="run-btn">Run</button>
+          </form>
+        </div>
+
+        <div class="trace">
+          <button id="trace-toggle" class="trace-toggle" type="button" aria-expanded="false" aria-controls="log">
+            <span class="trace-label">Run trace</span>
+            <span id="trace-status" class="trace-status">idle</span>
+            <span class="caret" aria-hidden="true"></span>
+          </button>
+          <div id="log" class="log" aria-live="polite" hidden></div>
+        </div>
+      </section>
+    </div>
+
+    <div class="col-side">
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Openings</h2>
+          <span id="openings-meta" class="tag">not run yet</span>
+        </div>
+        <div id="openings" class="list"><p class="empty">Run the pipeline to pull live openings.</p></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Fit, with evidence both ways</h2>
+          <span class="tag">stack fit, then coverage</span>
+        </div>
+        <div id="shortlist" class="list"><p class="empty">Every score here is backed by a CV line, and every gap is named.</p></div>
+      </section>
+
+      <section class="panel" id="next-panel" hidden>
+        <div class="panel-head"><h2>What to close next</h2></div>
+        <ol id="next-skills" class="next-list"></ol>
+        <p class="hint" id="next-note"></p>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Application draft</h2>
+          <button id="copy-draft" class="quiet small" type="button" hidden>Copy</button>
+        </div>
+        <div id="draft"><p class="empty">A draft appears once the Writer agent has a scored opening.</p></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Tracker</h2>
+          <span id="tracker-meta" class="tag">0 saved</span>
+        </div>
+        <div id="tracker" class="list"></div>
+      </section>
+    </div>
+  </div>
 </main>
 
 <footer>
@@ -90,12 +137,18 @@
 
 <div id="settings" class="modal" hidden>
   <div class="modal-card">
-    <div class="card-head"><h2>Bring your own model</h2><button id="close-settings" class="ghost small" type="button">Close</button></div>
+    <div class="panel-head">
+      <h2>Bring your own model</h2>
+      <button id="close-settings" class="quiet small" type="button">Close</button>
+    </div>
     <p class="hint">Optional. With a key, the agents use your OpenAI-compatible router. Without one, the same pipeline runs on a scripted planner so the site still works. The key stays in this browser and is sent only to the router you name.</p>
     <label>Router base URL<input id="set-base" type="url" placeholder="https://api.openai.com/v1" /></label>
     <label>Model<input id="set-model" type="text" placeholder="gpt-4o-mini" /></label>
     <label>API key<input id="set-key" type="password" placeholder="sk-…" autocomplete="off" /></label>
-    <div class="head-actions"><button id="clear-key" class="ghost small" type="button">Forget key</button><button id="save-settings" class="primary small" type="button">Save</button></div>
+    <div class="modal-actions">
+      <button id="clear-key" class="quiet small" type="button">Forget key</button>
+      <button id="save-settings" class="solid small" type="button">Save</button>
+    </div>
   </div>
 </div>
 

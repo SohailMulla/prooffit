@@ -54,13 +54,7 @@ function renderCvStats() {
   const box = $("#cv-stats");
   if (!profile) { box.innerHTML = ""; return; }
   const s = profile.stats || {};
-  const chips = [
-    `<span class="chip ok">${esc(profile.name || "name not found")}</span>`,
-    `<span class="chip">${s.skills || 0} skills</span>`,
-    `<span class="chip">${s.projects || 0} project lines</span>`,
-    `<span class="chip">${s.education || 0} education lines</span>`
-  ];
-  box.innerHTML = chips.join("");
+  box.innerHTML = `<b>${esc(profile.name || "CV parsed")}</b> · ${s.skills || 0} skills · ${s.projects || 0} project lines`;
 }
 
 function setNode(agent, state) {
@@ -80,12 +74,16 @@ function log(html) {
   line.innerHTML = html;
   box.appendChild(line);
   box.scrollTop = box.scrollHeight;
+  const status = $("#trace-status");
+  if (status) status.textContent = line.textContent.replace(/\s+/g, " ").trim().slice(0, 96);
 }
 
 function resetRun() {
   document.querySelectorAll(".node").forEach((n) => { n.dataset.state = ""; });
   document.querySelectorAll(".link").forEach((l) => { l.dataset.active = "false"; });
   $("#log").innerHTML = "";
+  $("#trace-status").textContent = "running…";
+  $("#next-panel").hidden = true;
   $("#shortlist").innerHTML = `<p class="empty">Scoring runs once the Searcher brings openings back.</p>`;
   $("#draft").innerHTML = `<p class="empty">A draft appears once the Writer agent has a scored opening.</p>`;
   $("#openings").innerHTML = `<p class="empty">Searching…</p>`;
@@ -95,28 +93,42 @@ function renderOpenings(jobs, meta) {
   $("#openings-meta").textContent = meta;
   $("#openings").innerHTML = jobs.map((j) => `
     <div class="job">
-      <div class="job-top"><h3>${esc(j.title)}</h3><span class="badge">${esc(j.source || "")}</span></div>
-      <div class="meta">${esc(j.company)} · ${esc(j.location || "location not given")}${j.salary ? " · " + esc(j.salary) : ""}</div>
-      ${j.url ? `<div class="meta"><a href="${esc(j.url)}" target="_blank" rel="noreferrer">open listing</a></div>` : ""}
+      <div class="job-top"><h3>${esc(j.title)}</h3><span class="source">${esc(j.source || "")}</span></div>
+      <div class="meta">${esc(j.company)} · ${esc(j.location || "location not given")}${j.salary ? " · " + esc(j.salary) : ""}${j.url ? ` · <a href="${esc(j.url)}" target="_blank" rel="noreferrer">open listing</a>` : ""}</div>
     </div>`).join("");
 }
 
 function renderShortlist(ranked) {
   if (!ranked || !ranked.length) { $("#shortlist").innerHTML = `<p class="empty">No scored openings.</p>`; return; }
   $("#shortlist").innerHTML = ranked.map((j) => {
-    const evidence = j.matched.slice(0, 4).map((m) => `<li><span class="k">${esc(m.requirement)}</span> — <span class="q">${esc(String(m.evidence).slice(0, 90))}</span></li>`).join("");
-    const gaps = j.missing.length ? j.missing.map((m) => `<span class="chip gap">${esc(m)}</span>`).join("") : `<span class="chip ok">no gaps found</span>`;
-    const stack = (j.stack || []).length ? `<span class="badge stack">${j.stack.map(esc).join(" · ")}</span>` : "";
-    return `<div class="job">
-      <div class="job-top"><h3>${esc(j.title)} · ${esc(j.company)}</h3><span class="badge">${j.enoughDetail === false ? "not enough detail to score" : j.score + "% coverage"}</span>${stack}</div>
-      ${j.enoughDetail === false
-        ? `<div class="meta">This posting states only ${j.total} requirement${j.total === 1 ? "" : "s"}, so no coverage is claimed. Read it yourself.</div>`
-        : `<div class="cov"><div class="cov-bar" style="width:${Math.max(4, Math.min(100, j.score))}%"></div></div>
-      <div class="meta"><b>${j.evidenced} of ${j.total}</b> requirements evidenced from your CV · ${j.total - j.evidenced} named gap${j.total - j.evidenced === 1 ? "" : "s"}</div>`}
-      <ul class="evidence">${evidence || "<li>no matching CV line found</li>"}</ul>
+    const evidence = j.matched.slice(0, 4).map((m) => `<li><span class="k">${esc(m.requirement)}</span><span class="q">${esc(String(m.evidence).slice(0, 120))}</span></li>`).join("");
+    const gaps = j.missing.length ? j.missing.map((m) => `<span class="chip">${esc(m)}</span>`).join("") : `<span class="chip ok">no gaps found</span>`;
+    const stack = (j.stack || []).length ? `<span class="stack">${j.stack.map(esc).join(" · ")}</span>` : "";
+    const enough = j.enoughDetail !== false;
+    const coverage = enough
+      ? `<div class="cov"><span class="cov-rule"><i style="width:${Math.max(4, Math.min(100, j.score))}%"></i></span><span class="cov-num">${j.score}%</span></div>`
+      : `<div class="cov"><span class="cov-num">—</span></div>`;
+    const meta = enough
+      ? `<div class="fit-meta"><b>${j.evidenced} of ${j.total}</b> requirements evidenced from your CV · ${j.total - j.evidenced} named gap${j.total - j.evidenced === 1 ? "" : "s"}${stack}</div>`
+      : `<div class="fit-meta">This posting states only ${j.total} requirement${j.total === 1 ? "" : "s"}, so no coverage is claimed. Read it yourself.${stack}</div>`;
+    return `<div class="fit">
+      <div class="fit-top"><h3>${esc(j.title)} <span class="company">${esc(j.company)}</span></h3>${coverage}</div>
+      ${meta}
+      <ul class="evidence">${evidence || `<li><span class="q">no matching CV line found</span></li>`}</ul>
       <div class="gaps">${gaps}</div>
     </div>`;
   }).join("");
+}
+
+function renderNextSkills(rollup) {
+  const panel = $("#next-panel");
+  const list = $("#next-skills");
+  const note = $("#next-note");
+  const items = (rollup && rollup.nextSkills) || [];
+  if (!items.length) { panel.hidden = true; return; }
+  panel.hidden = false;
+  list.innerHTML = items.map((s) => `<li><b>${esc(s.label)}</b><span>in ${s.count} of ${rollup.nextOf} postings</span></li>`).join("");
+  note.textContent = `Counted across the ${rollup.nextOf} postings this run matched: how often the gap appears, not a learning plan.`;
 }
 
 function renderDraft(draft) {
@@ -217,6 +229,7 @@ async function runPipeline() {
         }
         if (ev.tool === "website_score_fit") {
           renderShortlist(r.ranked || []);
+          renderNextSkills(r);
           setNode("matcher", "done");
           setEdge("matcher-writer", "writer", true);
         }
@@ -285,6 +298,14 @@ $("#sample-cv").addEventListener("click", () => {
 
 $("#run-form").addEventListener("submit", (e) => { e.preventDefault(); runPipeline(); });
 
+$("#trace-toggle").addEventListener("click", () => {
+  const btn = $("#trace-toggle");
+  const box = $("#log");
+  const open = btn.getAttribute("aria-expanded") === "true";
+  btn.setAttribute("aria-expanded", String(!open));
+  box.hidden = open;
+});
+
 $("#copy-draft").addEventListener("click", async () => {
   const text = $("#draft").querySelector("pre")?.textContent || "";
   try { await navigator.clipboard.writeText(text); $("#copy-draft").textContent = "Copied"; setTimeout(() => ($("#copy-draft").textContent = "Copy"), 1500); } catch { /* clipboard blocked */ }
@@ -310,6 +331,7 @@ $("#clear-key").addEventListener("click", () => {
   inferenceBadge();
 });
 
+if (window.matchMedia("(max-width: 560px)").matches) $("#cv-panel").open = false;
 if (profile) { $("#cv-text").value = profile.rawText || ""; }
 renderCvStats();
 renderTracker();

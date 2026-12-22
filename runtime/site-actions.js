@@ -624,6 +624,22 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
           .sort((a, b) => (b.stack - a.stack) || (b.fit.score - a.fit.score) || (b.rank - a.rank));
         state.scored = scored;
         state.chosen = scored[0] || null;
+        // What to close next: a plain frequency count of the named gaps across
+        // every posting this run matched. Long sentence-shaped gaps are skipped
+        // so the list stays on named skills.
+        const gapCounts = new Map();
+        for (const job of scored) {
+          for (const miss of job.fit.missing) {
+            const label = String(miss.requirement || "");
+            if (!label || label.length > 48) continue;
+            const key = label.toLowerCase();
+            const prev = gapCounts.get(key);
+            gapCounts.set(key, { label, count: (prev ? prev.count : 0) + 1 });
+          }
+        }
+        const nextSkills = [...gapCounts.values()]
+          .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+          .slice(0, 3);
         const top = Math.min(Math.max(Number(args.top) || 5, 1), scored.length || 1);
         return {
           ranked: scored.slice(0, top).map((j) => ({
@@ -642,7 +658,9 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
             missing: j.fit.missing.map((m) => m.requirement),
             extra: j.fit.extra
           })),
-          chosen: state.chosen ? { id: state.chosen.id, title: state.chosen.title, company: state.chosen.company } : null
+          chosen: state.chosen ? { id: state.chosen.id, title: state.chosen.title, company: state.chosen.company } : null,
+          nextSkills,
+          nextOf: scored.length
         };
       }
     },
