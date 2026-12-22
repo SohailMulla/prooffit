@@ -115,15 +115,31 @@ function requirementsFor(job) {
   const title = String(job.title || "").toLowerCase();
   const body = String(job.description || "").toLowerCase();
   const tags = (job.tags || []).join(" ").toLowerCase();
-  const found = [];
+  const found = new Map();
   for (const skill of SKILLS) {
     const inTitle = skill.aliases.some((a) => title.includes(a));
     const inBody = skill.aliases.some((a) => body.includes(a));
     const inTags = skill.aliases.some((a) => tags.includes(a));
-    if (inTitle || inBody) found.push({ label: skill.label, weight: inTitle ? 3 : inTags ? 2 : 1 });
+    if (inTitle || inBody) found.set(skill.label, { label: skill.label, weight: inTitle ? 3 : inTags ? 2 : 1 });
   }
-  found.sort((a, b) => b.weight - a.weight);
-  return found.slice(0, 12);
+  // Requirement-shaped lines: bullets under requirements/qualifications headings,
+  // years-of-experience lines, degree lines. Each one counts as a requirement.
+  const lines = String(job.description || "").split(/[\n•·]|\.\s+/).map((l) => l.trim()).filter((l) => l.length > 8);
+  for (const line of lines) {
+    const l = line.toLowerCase();
+    const years = l.match(/(\d+)\s*\+?\s*years?/);
+    if (years && /experience|industry|professional/.test(l)) {
+      found.set(`${years[1]}+ years experience`, { label: `${years[1]}+ years experience`, weight: 2, kind: "years" });
+    }
+    if (/bachelor|b\.tech|b\.e\.|degree in|computer science degree|bs\/ms|master/.test(l) && l.length < 160) {
+      found.set("Degree requirement", { label: "Degree requirement", weight: 1, kind: "degree" });
+    }
+    if (/^(must have|you have|you will need|requirements?|qualifications?|what you|we require|proficien|experience with|strong |solid |hands.on)/.test(l) && l.length < 140) {
+      const label = line.replace(/^[^a-z0-9]+/i, "").slice(0, 70);
+      if (label.length > 12) found.set(`line:${label.toLowerCase()}`, { label, weight: 1, kind: "line" });
+    }
+  }
+  return [...found.values()].sort((a, b) => b.weight - a.weight).slice(0, 14);
 }
 
 export function scoreFit(profile, job) {
@@ -145,8 +161,13 @@ export function scoreFit(profile, job) {
   }
   const required = new Set(reqs.map((r) => r.label));
   const extra = profile.skills.filter((s) => !required.has(s.name)).map((s) => s.name).slice(0, 8);
-  const score = total ? Math.round((earned / total) * 100) : 0;
-  return { score, matched, missing, extra, total: reqs.length, evidenced: matched.length };
+  const raw = total ? Math.round((earned / total) * 100) : 0;
+  const enoughDetail = reqs.length >= 4;
+  // Never let a barely-parsed posting look perfect: cap coverage by how much the
+  // posting actually stated, and withhold a score when there is too little to judge.
+  const cap = reqs.length >= 8 ? 100 : reqs.length >= 6 ? 88 : reqs.length >= 4 ? 75 : 0;
+  const score = enoughDetail ? Math.min(raw, cap) : 0;
+  return { score, raw, enoughDetail, matched, missing, extra, total: reqs.length, evidenced: matched.length };
 }
 
 function draftFor(profile, job, fit) {
@@ -411,7 +432,15 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
         if (!profile) throw new Error("no CV parsed yet — the visitor needs to load a CV first");
         const jobs = state.jobs || [];
         const geoOk = (j) => (/india|worldwide|anywhere|apac|asia/i.test(String(j.location || "")) ? 12 : 0);
-        const scored = jobs.map((job) => ({ ...job, fit: scoreFit(profile, job), rank: scoreFit(profile, job).score + geoOk(job) })).sort((a, b) => b.rank - a.rank);
+        const discOk = (j) => {
+          const t = String(j.title || "").toLowerCase();
+          if (/react|next\.?js|full.?stack|front.?end|node/.test(t)) return 30;
+          if (/developer|engineer|software|web/.test(t)) return 15;
+          return 0;
+        };
+        const scored = jobs
+          .map((job) => { const fit = scoreFit(profile, job); return { ...job, fit, rank: fit.score + geoOk(job) + discOk(job) }; })
+          .sort((a, b) => b.rank - a.rank);
         state.scored = scored;
         state.chosen = scored[0] || null;
         const top = Math.min(Math.max(Number(args.top) || 5, 1), scored.length || 1);
@@ -421,6 +450,7 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
             title: j.title,
             company: j.company,
             score: j.fit.score,
+            enoughDetail: j.fit.enoughDetail,
             evidenced: j.fit.evidenced,
             total: j.fit.total,
             matched: j.fit.matched.map((m) => ({ requirement: m.requirement, evidence: m.evidence })),
