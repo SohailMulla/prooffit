@@ -208,7 +208,10 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
         required: ["query"]
       },
       async handler(args, { state }) {
-        const q = clean(args.query || state.query || "software developer");
+        const raw = clean(args.query || state.query || "software developer");
+        // Search on the role only: "frontend developer, Mumbai, 6 LPA+" -> "frontend developer".
+        const role = raw.split(/[,;|·]/)[0].replace(/\b(in|at|near)\b.*$/i, "").replace(/\d+\s*(lpa|lakhs?|k\b).*/i, "").trim();
+        const q = role.split(/\s+/).slice(0, 4).join(" ") || raw;
         const geo = args.geo || "india";
         const limit = Math.min(Math.max(Number(args.limit) || 12, 1), 24);
         let payload = null;
