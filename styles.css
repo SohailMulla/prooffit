@@ -54,6 +54,7 @@ textarea:focus, input:focus { outline: none; border-color: var(--accent-dim); }
 .chip.ok { color: var(--accent); border-color: var(--accent-dim); }
 .chip.gap { color: var(--warn); border-color: #4a3712; }
 .badge { font: 500 11.5px/1 var(--mono); color: var(--muted); border: 1px solid var(--line); padding: 5px 8px; border-radius: 999px; white-space: nowrap; }
+.badge.stack { color: var(--accent); border-color: var(--accent-dim); }
 .graph { display: flex; flex-direction: column; gap: 10px; padding: 6px 0 12px; }
 .node {
   display: grid; grid-template-columns: 10px auto 1fr; align-items: center; gap: 9px;

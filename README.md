@@ -16,7 +16,7 @@ Built for the Open Agentic Web Challenge (Cognizant + MIT NANDA + Mozilla Otari 
 | `agent-runtime.js` | The runtime. Validates the network, runs the agent loop, dispatches site actions, delegates between agents, bounds execution. Plain ES module, no framework. |
 | `site-actions.js` | The site's own capabilities: CV parsing, fit scoring, drafting, and the local tracker. Every write stays in `localStorage`. |
 | `app.js`, `index.html`, `styles.css` | The interface: paste a CV, watch the pipeline, read the evidence. |
-| `api/jobs.js` | A small server-side proxy for two public, key-less job APIs (Jobicy and Remotive), so the browser is not blocked by CORS. |
+| `api/jobs.js` | A small server-side proxy for four public, key-less job APIs (Jobicy, Remotive, Remote OK, Himalayas), so the browser is not blocked by CORS. It expands the role into the tags those boards index, keeps adjacent engineering titles, and drops the writers and recruiters that fuzzy search returns. |
 
 `runtime/` holds the source of the two published modules; `scripts/sync-public.mjs` copies them to the site root. They are byte-identical.
 
@@ -33,7 +33,7 @@ On Vercel, `/api/jobs` runs as a function and live listings work.
 ## How the pipeline runs
 
 1. **CV in.** `parseProfile()` turns pasted CV text into skills, projects, education and experience, keeping the source line for every skill.
-2. **Search.** The Searcher calls `website_search_jobs`, which hits `/api/jobs` and returns India-eligible openings from Jobicy and Remotive.
+2. **Search.** The Searcher calls `website_search_jobs`, which hits `/api/jobs`: Jobicy by tag, Remotive by category and search, Remote OK by tag, and Himalayas across a few cursor pages. India-eligible openings sort first, then the React / Next.js / full-stack titles. If a source rate-limits or fails, the list is topped up from a cached snapshot of real listings bundled with the site instead of showing an empty page.
 3. **Score.** The Matcher calls `website_score_fit`. Requirements are extracted from the posting; each one is looked up in the CV. Matched requirements carry their evidence line, unmatched ones are listed as gaps, and the score is the weighted share of requirements that have evidence.
 4. **Write.** The Writer calls `website_draft_application`, which builds the letter from matched evidence only and names the top gap in the letter itself.
 5. **Track.** The Tracker calls `website_save_job` and `website_set_followup`.
@@ -57,6 +57,6 @@ Not implemented yet: peer-network composition with a consent card (`allowed_peer
 
 ## Credits
 
-Openings come from [Jobicy](https://jobicy.com) and [Remotive](https://remotive.com) public APIs. Listings link back to their source and name it, as both ask.
+Openings come from the [Jobicy](https://jobicy.com), [Remotive](https://remotive.com), [Remote OK](https://remoteok.com) and [Himalayas](https://himalayas.app) public APIs. Every listing names its source and links back to the original posting, as all four ask.
 
 MIT.

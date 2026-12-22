@@ -263,18 +263,18 @@ export function createScriptedInference() {
       const chosen = state.chosen || jobs[0];
 
       if (agent === "conductor") {
-        if (n === 1) return call("searcher", { query: state.query, geo: state.geo || "india", limit: 12 });
-        if (n === 2) return call("matcher", { top: 5 });
+        if (n === 1) return call("searcher", { query: state.query, geo: state.geo || "india", limit: 24 });
+        if (n === 2) return call("matcher", { top: 10 });
         if (n === 3 && chosen) return call("writer", { jobId: chosen.id, tone: "direct" });
         if (n === 4 && chosen) return call("tracker", { jobId: chosen.id, days: 7 });
         return { text: conductorLine(state) };
       }
       if (agent === "searcher") {
-        if (n === 1) return call("website_search_jobs", { query: state.query, geo: state.geo || "india", limit: 12 });
+        if (n === 1) return call("website_search_jobs", { query: state.query, geo: state.geo || "india", limit: 24 });
         return { text: searchLine(state) };
       }
       if (agent === "matcher") {
-        if (n === 1) return call("website_score_fit", { top: 5 });
+        if (n === 1) return call("website_score_fit", { top: 10 });
         return { text: matchLine(state) };
       }
       if (agent === "writer") {

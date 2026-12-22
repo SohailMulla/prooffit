@@ -13,7 +13,7 @@ const SKILLS = [
   { label: "Java", aliases: ["java ", "spring boot", "spring"] },
   { label: "C++", aliases: ["c++", "cpp"] },
   { label: ".NET", aliases: [".net", "c#", "dotnet", "asp.net"] },
-  { label: "Go", aliases: ["golang", " go "] },
+  { label: "Go", aliases: ["golang", "go lang", "go developer"] },
   { label: "PHP", aliases: ["php", "laravel"] },
   { label: "SQL", aliases: ["sql", "mysql", "postgres", "postgresql", "oracle db"] },
   { label: "MongoDB", aliases: ["mongodb", "mongo"] },
@@ -42,13 +42,15 @@ const SKILLS = [
   { label: "Kotlin", aliases: ["kotlin", "android"] },
   { label: "Swift", aliases: ["swift", "ios "] },
   { label: "Machine Learning", aliases: ["machine learning", "ml model", "scikit", "tensorflow", "pytorch"] },
-  { label: "Data Analysis", aliases: ["pandas", "numpy", "data analysis", "power bi", "tableau", "excel"] },
+  { label: "Data Analysis", aliases: ["pandas", "numpy", "data analysis", "power bi", "tableau", "ms excel", "excel "] },
   { label: "Agile", aliases: ["agile", "scrum", "jira", "kanban"] },
   { label: "Communication", aliases: ["communication", "stakeholder", "written and verbal"] }
 ];
 
-const ROLE_ALLOW = /(developer|engineer|frontend|front-end|backend|back-end|full[- ]?stack|software|react|node\.?js|typescript|javascript|python|devops|sre|mobile|android|ios|flutter|analyst)/i;
-const ROLE_BLOCK = /(office assistant|sales|copywriter|writer|recruiter|support|accountant|marketing|seo specialist|content|customer service|admin|product manager|nurse|teacher|driver)/i;
+// Adjacent engineering titles are welcome here: a "frontend developer" search
+// should keep web engineers, full-stack engineers, React and JavaScript roles.
+const ROLE_ALLOW = /(developer|engineer|frontend|front[- ]end|backend|back[- ]end|full[- ]?stack|software|react|next\.?js|node\.?js|typescript|javascript|python|devops|sre|mobile|android|ios|flutter|web|ui\b|programmer|sde\b|mern|mean\b)/i;
+const ROLE_BLOCK = /(office assistant|sales|customer engineer|solutions engineer|solutions architect|support engineer|service desk|help ?desk|copywriter|writer|recruiter|support|accountant|marketing|seo specialist|content|customer service|admin|product manager|nurse|teacher|driver|data entry|virtual assistant|video editor|translator)/i;
 const LANG_BLOCK = /(german|deutsch|french|fran\u00e7ais|spanish|espa\u00f1ol|dutch|portuguese|italian|japanese|korean|mandarin|polish|russian|arabic|turkish|vietnamese|thai|indonesian|swedish|danish|norwegian|hebrew|greek|czech|romanian|hungarian|finnish)/i;
 
 const HEADINGS = [
@@ -134,13 +136,20 @@ function requirementsFor(job) {
     if (/bachelor|b\.tech|b\.e\.|degree in|computer science degree|bs\/ms|master/.test(l) && l.length < 160) {
       found.set("Degree requirement", { label: "Degree requirement", weight: 1, kind: "degree" });
     }
-    const isHeading = /^(what you.?ll do|what you will do|responsibilities|about (the|us|you)|the role|benefits|perks|why join|who we are|how to apply|nice to have|bonus points|equal opportunit|compensation|salary|location|apply now|job description|overview)[:.]?$/.test(l);
+    const isHeading = /^(what you.?ll do|what you will do|responsibilities|key responsibilities|about (the|us|you|this role)|the role|the team|benefits|perks|what we offer|why join|who we are|who you are|how to apply|nice to have|bonus points|equal opportunit|compensation|salary|location|apply now|job description|overview|requirements|qualifications|must have|skills|about you|our stack|tech stack)[:.]?$/.test(l);
     const looksLikeRequirement = /^(must have|you have|you will need|requirements?[:.]|qualifications?[:.]|we require|proficien|experience with|strong |solid |hands.on|knowledge of|familiar|at least \d|\d+\+? years)/.test(l);
-    if (!isHeading && looksLikeRequirement && l.length < 140) {
-      const label = line.replace(/^[^a-z0-9]+/i, "").slice(0, 70);
-      const bare = label.toLowerCase().replace(/[:.\s]+$/, "");
+    // A gap chip has to name something real. Section headings, and lines that
+    // are only a heading plus a colon, are not requirements.
+    const namesAThing = /(react|next|node|javascript|typescript|css|html|api|sql|database|git|docker|aws|cloud|python|java|figma|redux|testing|graphql|tailwind|rest|design|accessib|performance|communicat|collaborat|degree|years|experience|knowledge|familiar|proficien|understanding|ability|comfortable|shipped|built|written|verbal|team)/.test(l);
+    if (!isHeading && looksLikeRequirement && namesAThing && l.length < 140) {
+      const trimmed = line.replace(/^[^a-z0-9]+/i, "").trim();
+      const label = trimmed.length > 78 ? `${trimmed.slice(0, 78).replace(/\s\S*$/, "")}…` : trimmed;
+      const bare = label.toLowerCase().replace(/[:.\s]+$/, "").replace(/…$/, "");
       const heading = /^(what you.?ll do|what you will do|responsibilities|about (the|us|you)|the role|benefits|perks|why join|who we are|how to apply|nice to have|overview|requirements|qualifications)$/.test(bare);
-      if (label.length > 12 && !heading) found.set(`line:${bare}`, { label, weight: 1, kind: "line" });
+      // A line that only restates a skill already counted ("Strong proficiency in
+      // React") is the same requirement twice, and it could never be matched.
+      const already = SKILLS.some((sk) => sk.aliases.some((a) => bare.includes(a)) && found.has(sk.label));
+      if (label.length > 12 && !heading && !already) found.set(`line:${bare}`, { label, weight: 1, kind: "line" });
     }
   }
   return [...found.values()].sort((a, b) => b.weight - a.weight).slice(0, 14);
@@ -169,7 +178,9 @@ export function scoreFit(profile, job) {
   const enoughDetail = reqs.length >= 4;
   // Never let a barely-parsed posting look perfect: cap coverage by how much the
   // posting actually stated, and withhold a score when there is too little to judge.
-  const cap = reqs.length >= 8 ? 100 : reqs.length >= 6 ? 88 : reqs.length >= 4 ? 75 : 0;
+  // 100% is reserved for a posting that states ten or more requirements; a
+  // shorter posting can be well matched without claiming a perfect fit.
+  const cap = reqs.length >= 10 ? 100 : reqs.length >= 8 ? 92 : reqs.length >= 6 ? 84 : reqs.length >= 4 ? 72 : 0;
   const score = enoughDetail ? Math.min(raw, cap) : 0;
   return { score, raw, enoughDetail, matched, missing, extra, total: reqs.length, evidenced: matched.length };
 }
@@ -254,6 +265,42 @@ export const SAMPLE_JOBS = [
 
 export const SNAPSHOT_JOBS = [
  {
+  "id": "remotive:2091165",
+  "title": "Full-Stack Developer",
+  "company": "Fluence International, Inc.",
+  "location": "Worldwide",
+  "remote": true,
+  "salary": "$3.5k–$5k/month",
+  "tags": [
+   "admin",
+   "api",
+   "AWS",
+   "backend",
+   "cloud",
+   "docker"
+  ],
+  "description": "We’re looking for a pragmatic, security-minded Full-Stack Developer to help build and scale Fluence’s B2B products used by clinicians, researchers, and organizations in psychedelic-assisted therapy and mental health. You’ll work closely with and report to our Senior AI & Design Lead to turn product requirements into robust, secure, and well-documented applications, as well as maintain existing ones. What you’ll do • Build and maintain full-stack web applications using React and Next.js . • Architect reliable, performant backends and APIs; familiarity with AWS (Lambda, ECS/Fargate, API Gateway, RDS/DynamoDB, S3, CloudFront, Cognito, etc.) is important. AWS Bedrock and AWS CloudTrail experience is a plus. • Implement secure authentication, authorization, and role-based access for clinician, admin, and other user workflows. • Design data models and flows with privacy, auditability, and regulatory considerations in mind. • Integrate with internal and external APIs and third-party services used in our B2B stack. • Experience with LLM/AI features in production (guardrails, logging, security considerations). • Implement logging, monitor performance, and ship production-quality code. Datadog and Sentry experience is a plus. • Collaborate directly with the Senior AI & Design Lead for clear ownership, feedback, and iteration. • Maintain clear documentation of architecture, decisions, and interfaces for internal teams. • (Bonus) Use Convex or similar BaaS / serverless data platforms for rapid product delivery. • (Bonus) Build and maintain n8n workflows (webhooks, scheduled jobs,…",
+  "url": "https://remotive.com/remote-jobs/software-development/full-stack-developer-2091165",
+  "published": "2026-11-29T18:56:57",
+  "source": "Remotive"
+ },
+ {
+  "id": "jobicy:153449",
+  "title": "Software Engineer - Auth",
+  "company": "Supabase",
+  "location": "Anywhere",
+  "remote": true,
+  "salary": "",
+  "tags": [
+   "Software Engineering",
+   "Any"
+  ],
+  "description": "About Supabase Supabase is the Postgres development platform, built by developers for developers. We provide a complete backend solution including Database, Auth, Storage, Edge Functions, Realtime, and Vector Search. All services are deeply integrated and designed for growth. About the role Auth , written in Go (server) and with client libraries for TypeScript , SSR and for other frameworks and technologies, is one of the most popular products in the Supabase stack. We are seeking someone to help us build new and maintain existing Auth features. What you’ll be responsible for • Designing and implementing secure, scalable authentication features in Go and TypeScript. • Working across the stack: from server-side protocols to client-side libraries for frameworks like Next.js. • Owning the performance, reliability, and scalability of the Auth server across Supabase's infrastructure. • Contributing to the evolution of our Auth architecture, including support for OAuth, OIDC, SAML, and other protocols. • Planning and executing safe database migrations across a large fleet of Postgres instances. • Building and improving observability: metrics, tracing, alerting, and dashboards to keep the system healthy at scale. • Writing and reviewing RFCs as part of our product development process. • Collaborating with engineers across Supabase to ensure a seamless experience for developers using our tools. • Supporting the community and responding to developer feedback on GitHub, Discord, and other channels. You might be a good fit if you • (Required) Have 4+ years of professional experience…",
+  "url": "https://jobicy.com/jobs/153449-software-engineer-auth",
+  "published": "2026-12-19T02:46:56+00:00",
+  "source": "Jobicy"
+ },
+ {
   "id": "remotive:2091138",
   "title": "Senior React Full-stack Developer",
   "company": "Lemon.io",
@@ -268,88 +315,112 @@ export const SNAPSHOT_JOBS = [
    "fullstack",
    "golang"
   ],
-  "description": "  Lemon.io  helps companies in the US and Europe hire experienced engineers, from funded startups to teams like Klarna, Retool, and Pinterest. We\u2019ve been doing this since 2015, and more than 1,500 companies have hired engineers through us. \n  \u00a0  \n  What you get  \n \n Competitive rate, based on your seniority and skills \n We find the projects. No client hunting or rate negotiations. We match you manually based on your skills and preferences. \n Flexible schedule. Work async or with a small overlap with the team\u2019s hours. \n No micromanagement, no screen trackers \n Direct work with clients, most of them with technical backgrounds \n Ongoing support from your application through every project, plus a community of engineers from 75+ countries \n \n  \u00a0  \n  Who we\u2019re looking for   Senior Node &amp; React Developers with:  \n \n 5+ years of software development experience \n Relevant commercial experienc",
+  "description": "Lemon.io helps companies in the US and Europe hire experienced engineers, from funded startups to teams like Klarna, Retool, and Pinterest. We’ve been doing this since 2015, and more than 1,500 companies have hired engineers through us. What you get • Competitive rate, based on your seniority and skills • We find the projects. No client hunting or rate negotiations. We match you manually based on your skills and preferences. • Flexible schedule. Work async or with a small overlap with the team’s hours. • No micromanagement, no screen trackers • Direct work with clients, most of them with technical backgrounds • Ongoing support from your application through every project, plus a community of engineers from 75+ countries Who we’re looking for Senior Node & React Developers with: • 5+ years of software development experience • Relevant commercial experience, meeting one of these combinations: React.js: 3+ years, Node.js: 5+ years React.js: 5+ years, Node.js: 3+ years • 2+ years of commercial experience with Next.js • Expertise in TypeScript, AWS and AI-assisted coding is a must. Other requirements: • You own problems end-to-end: you identify the issue, design and build the solution, and ship it to production. • You can demonstrate business impact with concrete results (e.g., faster processing, lower costs, more users, fewer incidents). • You have advanced English: you discuss business topics, explain your decisions, raise issues early, and present yourself and your results confidently on client calls. • You work remotely on a full-time basis and deliver independently, without…",
   "url": "https://remotive.com/remote-jobs/software-development/senior-react-full-stack-developer-2091138",
   "published": "2026-12-18T17:17:18",
   "source": "Remotive"
  },
  {
-  "id": "remotive:2069746",
-  "title": "Tech Lead Full-Stack Rails Engineer",
-  "company": "Mitre Media",
-  "location": "USA, Canada, USA timezones",
-  "remote": true,
-  "salary": "$170k - $200k",
-  "tags": [
-   "api",
-   "CSS",
-   "docker",
-   "elasticsearch",
-   "fullstack",
-   "html"
-  ],
-  "description": "  About Mitre Media  \n  Mitre Media is redefining FinTech with AI-driven tools that empower millions of investors. Our portfolio, including Dividend.com and MutualFunds.com, leverages LLMs to deliver novel data insights and visually rich user experiences. For over a decade, we\u2019ve served individual investors, financial advisors, and top asset managers like BlackRock and Vanguard through our premium data, tools, and advertising solutions. Join our lean, entrepreneurial team to shape the future of AI-powered investing from your location \u00b13 hours from Eastern Time.  \n  Our users are deeply engaged, spending over 5 minutes per visit with a bounce rate below 10%, researching investments across hundreds of different categories. With 40 million brokerage accounts in the U.S., we take pride in building tools that make a real impact, fostering a culture of trust, innovation, and dynamism. If you\u2019r",
-  "url": "https://remotive.com/remote-jobs/software-development/tech-lead-full-stack-rails-engineer-2069746",
-  "published": "2026-12-14T20:34:41",
-  "source": "Remotive"
- },
- {
-  "id": "remotive:2091045",
-  "title": "Tier III Service Desk Engineer",
-  "company": "Unio Digital",
-  "location": "Worldwide",
+  "id": "jobicy:163230",
+  "title": "Full Stack Software Engineer - AI Finance Agent",
+  "company": "BJAK",
+  "location": "Netherlands",
   "remote": true,
   "salary": "",
   "tags": [
-   "azure",
-   "cisco",
-   "security",
-   "video",
-   "documentation",
-   "hardware"
+   "Software Engineering",
+   "Any"
   ],
-  "description": " Uni\u00f3 Digital is an Arizona-based managed service provider (MSP) delivering Managed IT Services, Low Voltage Cabling, Access Control, Video Surveillance, and Intrusion Services. We believe technology should be intuitive, not intimidating. \n \u00a0 \n We are looking for an experienced Tier 3 Service Desk Technician with exceptional problem-solving skills. You will serve as the escalation point within the team, resolving complex technical issues while also leading client onboarding and project initiatives. You are expected to be involved in direct end-user support when required. If you have a passion for ensuring top-quality user support and thrive in a collaborative environment, this role is for you. \n \u00a0 \n  Duties  \n \u00a0 \n \u00b7 \u00a0\u00a0\u00a0\u00a0\u00a0\u00a0  Lead and support our helpdesk environment for managed service clients \n \u00a0 \n \u00b7 \u00a0\u00a0\u00a0\u00a0\u00a0\u00a0  Coordinate and manage client projects, acting as a bridge between the technical ",
-  "url": "https://remotive.com/remote-jobs/information-technology/tier-iii-service-desk-engineer-2091045",
-  "published": "2026-12-07T01:10:52",
-  "source": "Remotive"
+  "description": "About BJAK The original mission of BJAK is we believe people deserve smarter ways to plan, save and grow their money. This is the origin of our name. Started in 2019, we built the first mobile-first, insurance platform, enabling insurance to be accessible online by millions in the region. Today, its the leading insurance platform in Southeast Asia. Today, we are expanding ways to help people in the region — this includes spending, saving, investing, exchanging, travelling, and more. Our mission is help people get more from their money every day. We have teams working around the world, with over 20 nationalities from our offices and remotely, who truly enjoys their work. We are looking for the most talented and driven people we can find. We are looking for people who work for their passion, not counting hours. Who loves building great next-generation products, not status quo. Who cares about redefining how everyone around us can get the best financial applications, not for an exclusive few. If you're this person, we'd love to talk to you. The Role We are looking for full stack engineers to build fast across BJAK's AI Finance Agent. This role is for product-minded engineers who can move across frontend, backend, internal tools and customer journeys to turn ideas into working products quickly. What You'll Own • Build customer-facing and internal product features end to end. • Develop web flows, backend APIs, admin tools, dashboards and operational systems. • Support products across insurance, payments, savings, investing, travel and financial services. • Work with product,…",
+  "url": "https://jobicy.com/jobs/163230-full-stack-software-engineer-ai-finance-agent",
+  "published": "2026-12-20T02:47:46+00:00",
+  "source": "Jobicy"
  },
  {
-  "id": "remotive:2091165",
-  "title": "Full-Stack Developer",
-  "company": "Fluence International, Inc.",
-  "location": "Worldwide",
+  "id": "jobicy:155840",
+  "title": "Full Stack Developer (Frontend-Focused) - Canada",
+  "company": "Brafton",
+  "location": "Canada",
   "remote": true,
-  "salary": "$3.5k\u2013$5k/month",
+  "salary": "",
   "tags": [
-   "admin",
-   "api",
-   "AWS",
-   "backend",
-   "cloud",
-   "docker"
+   "Software Engineering",
+   "Senior"
   ],
-  "description": "  We\u2019re looking for a pragmatic, security-minded Full-Stack Developer to help build and scale Fluence\u2019s B2B products used by clinicians, researchers, and organizations in psychedelic-assisted therapy and mental health. You\u2019ll work closely with and report to our Senior AI &amp; Design Lead to turn product requirements into robust, secure, and well-documented applications, as well as maintain existing ones.  \n  What you\u2019ll do  \n \n \n  Build and maintain full-stack web applications using   React   and   Next.js  .  \n \n \n  Architect reliable, performant backends and APIs; familiarity with   AWS   (Lambda, ECS/Fargate, API Gateway, RDS/DynamoDB, S3, CloudFront, Cognito, etc.) is important. AWS Bedrock and AWS CloudTrail experience is a plus.  \n \n \n  Implement secure authentication, authorization, and role-based access for clinician, admin, and other user workflows.  \n \n \n  Design data models a",
-  "url": "https://remotive.com/remote-jobs/software-development/full-stack-developer-2091165",
-  "published": "2026-11-29T18:56:57",
-  "source": "Remotive"
+  "description": "Brafton is one of the world's leading content marketing firms, with offices in Boston, London, Toronto and Sydney. We aspire to continually raise the bar on what people consider \"marketing content.\" We create result-focused strategies and content to drive SEO, social engagement and leads for our clients. Our teams continuously build expertise across new media formats, including video, blogs, infographics and web design. We're looking for a Full Stack Developer who loves building clean, performant interfaces and knows their way around a CMS well enough to make the backend work for the frontend, not against it. You'll spend most of your time in HTML, CSS/SASS, and JavaScript — building custom Gutenberg blocks, theming, and pixel-perfect implementations from design mockups — while staying comfortable enough in PHP and WordPress/Drupal internals to troubleshoot, extend, and integrate when needed. You'll work directly with our design and consulting teams to turn mockups into fast, accessible, well-crafted websites for clients across a range of industries. What You'll Do • Build custom WordPress themes, Gutenberg blocks (ACF or React-based), and plugins from provided designs • Translate mockups into responsive, accessible frontend code using HTML, CSS/SASS, and modern JavaScript • Work within Drupal for client sites that require it — theming, content types, and module-level troubleshooting • Diagnose and fix frontend and backend issues across a variety of CMS platforms • Collaborate directly with designers, consultants, and occasionally clients to solve problems and refine…",
+  "url": "https://jobicy.com/jobs/155840-full-stack-developer-frontend-focused-canada",
+  "published": "2026-12-20T02:46:48+00:00",
+  "source": "Jobicy"
  },
  {
-  "id": "remotive:2091179",
-  "title": "WordPress Theme & Plugin Developer",
-  "company": "Steward Web Development",
-  "location": "Americas, LATAM, Canada, USA timezones",
+  "id": "jobicy:163157",
+  "title": "Full Stack Engineer",
+  "company": "Vantage",
+  "location": "Canada",
   "remote": true,
-  "salary": "$57K - $67K",
+  "salary": "",
   "tags": [
-   "fullstack",
-   "wordpress",
-   "OOP",
-   "themes"
+   "Software Engineering",
+   "Any"
   ],
-  "description": "   About the Role   \n  We're seeking a talented Fullstack WordPress Developer with strong expertise in custom theme and plugin development. You'll work on WordPress projects, including theme and plugin development, and potentially some Joomla projects (with appropriate support, depending on your familiarity).  \n   This is a contract role for full-time work over a 5 month contract.   \n  However, you'll work as if you were a full-time employee, participating in team meetings, communicating via Slack, and coordinating with other people on our team.  \n  Key Responsibilities  \n \u00a0 \n \n Build custom WordPress themes that closely match designs with meticulous attention to detail \n Develop custom WordPress plugins with clean, well-structured code \n Take ownership of WordPress projects from concept to completion \n Refactor and update existing themes and templates \n Address other occasional full-sta",
-  "url": "https://remotive.com/remote-jobs/software-development/wordpress-theme-plugin-developer-2091179",
-  "published": "2026-11-24T10:31:32",
-  "source": "Remotive"
+  "description": "About the Role Vantage is looking for its next Full Stack Engineer to join our Product Development Team. As a Full Stack Engineer, you’ll work across the stack to build and maintain performant, scalable systems that power a key area of our platform. You’ll collaborate closely with other like minded engineers and product managers to deliver features that are technically robust and deeply user-focused. We’re looking for someone who shares our passion and is motivated by the impact great software can have on the user journey. This posting is for a new position (newly created role). Minimum Requirements • 3+ years of experience working across both the back and front end of SaaS (Software as a Service) products. • Experience with Javascript and its common frameworks such as React. • Experience designing and executing both unit and integration tests, with tools such as pytest, jest, react testing framework, etc. • Experience working with large data sets. • Experience monitoring application performance, debugging, and reviewing logs. • Familiarity working with Continuous Integrations and Continuous Delivery (CI/CD). • Familiarity working with cloud platforms such as Azure, GCP, and/or AWS. • Track record of successful collaboration with other engineering and product teams. Preferred Experience • BA in Computer Science, or Computer Engineering or similarly relevant degree and/or experience in the AdTech industry. • Proficiency with Python and Django (DRF and classic). • Proficiency with Typescript, React and Redux. Role Responsibilities • Write maintainable, performant code to…",
+  "url": "https://jobicy.com/jobs/163157-full-stack-engineer-11",
+  "published": "2026-12-19T02:50:24+00:00",
+  "source": "Jobicy"
+ },
+ {
+  "id": "jobicy:163116",
+  "title": "Full Stack Engineer",
+  "company": "BJAK",
+  "location": "Spain",
+  "remote": true,
+  "salary": "",
+  "tags": [
+   "Software Engineering",
+   "Any"
+  ],
+  "description": "About BJAK The original mission of BJAK is we believe people deserve smarter ways to plan, save and grow their money. This is the origin of our name. Started in 2019, we built the first mobile-first, insurance platform, enabling insurance to be accessible online by millions in the region. Today, its the leading insurance platform in Southeast Asia. Today, we are expanding ways to help people in the region — this includes spending, saving, investing, exchanging, travelling, and more. Our mission is help people get more from their money every day. We have teams working around the world, with over 20 nationalities from our offices and remotely, who truly enjoys their work. We are looking for the most talented and driven people we can find. We are looking for people who work for their passion, not counting hours. Who loves building great next-generation products, not status quo. Who cares about redefining how everyone around us can get the best financial applications, not for an exclusive few. If you're this person, we'd love to talk to you. The Role We are looking for full stack engineers to build fast across BJAK's AI Neobank app. This role is for product-minded engineers who can move across frontend, backend, internal tools and customer journeys to turn ideas into working products quickly. What You'll Own • Build and ship full product features across frontend, backend, APIs and databases. • Create customer and internal workflows for onboarding, accounts, payments, rewards, travel, FX, support automation, KYC and risk. • Turn ambiguous product problems into working systems…",
+  "url": "https://jobicy.com/jobs/163116-full-stack-engineer-10",
+  "published": "2026-12-19T02:49:47+00:00",
+  "source": "Jobicy"
+ },
+ {
+  "id": "remoteok:1135269",
+  "title": "Front End Developer",
+  "company": "Acro Commerce",
+  "location": "Kelowna, Kelowna, British Columbia, Canada",
+  "remote": true,
+  "salary": "",
+  "tags": [
+   "education",
+   "customer support",
+   "exec",
+   "content writing",
+   "excel",
+   "golang"
+  ],
+  "description": "Career Opportunity Here's the corporate dribble HR made us put at the top: Acro Commerce is looking for a Front End Developer to build and maintain high-quality e-commerce experiences for our clients. That's done. Now here's what we really want. Someone who codes in React like it's their native tongue, but still talks to our crew comfortably and sometimes even the odd client. You can turn a Figma file into a fast, componentized, pixel-perfect build, and you notice when something's a few pixels off before anyone has to tell you. You're driven to do good work but don't take yourself too seriously while doing it. You also know your own code. You can walk us through a build that didn't go the way you planned, what you'd do differently, and you don't need your hand held to get there. That kind of honesty and low ego is how you got good in the first place. You must be able to provide example work. What You'll Do Build & Ship • Build and maintain front ends primarily in React, Next.js, and TypeScript, turning Figma designs into clean, componentized, well-tested code • Implement updates and revisions to existing websites and web applications • Work independently across multiple smaller tasks or larger builds with shifting priorities to meet deadlines Quality & Estimation • Produce high-quality work adhering to Acro Media standards and the Acro Media production process • Provide accurate estimates for the time required to fix a defect, complete a build, or add functionality to an existing application • Find and fix problems in code; this might not be your code, and your only hint…",
+  "url": "https://remoteOK.com/remote-jobs/remote-front-end-developer-acro-commerce-1135269",
+  "published": "2026-07-20T00:00:00+00:00",
+  "source": "RemoteOK"
+ },
+ {
+  "id": "himalayas:https://himalayas.app/companies/sofueled/jobs/front-end-developer-remote",
+  "title": "Front End Developer | Remote",
+  "company": "Sofueled",
+  "location": "Remote",
+  "remote": true,
+  "salary": "",
+  "tags": [
+   "Front-End-Developer",
+   "Frontend-Engineer",
+   "Web-Developer",
+   "UI-Engineer"
+  ],
+  "description": "This is a remote position. We’re building cool tech that actually makes an impact, and we need a front end dev like you on board. Let’s talk How to apply: Email your Resume along with your short intro to Requirements We’re Looking For: • 3+ years hands-on React.js experience • Solid with Redux/state management • Comfortable with API integrations • Experience deploying apps on AWS • Basic working experience with Svelte+ Storyblok • Can work solo or jam with the team. • Genuinely enjoys solving tech puzzles across the entire stack What You’ll Be Doing: • Building beautiful, responsive UIs for web and mobile • Debugging like a pro • Deploying and managing sites on AWS • Writing smart logic, optimizing performance, and thinking ahead • Sharing ideas, contributing to architecture, and helping us grow. Benefits Perks: • Fully remote: work from literally anywhere • Real projects that’ll level up your dev skills. Originally posted on Himalayas",
+  "url": "https://himalayas.app/companies/sofueled/jobs/front-end-developer-remote?utm_source=api",
+  "published": 1797942416,
+  "source": "Himalayas"
  }
 ];
 
@@ -387,7 +458,7 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
         const role = raw.split(/[,;|·]/)[0].replace(/\b(in|at|near)\b.*$/i, "").replace(/\d+\s*(lpa|lakhs?|k\b).*/i, "").trim();
         const q = role.split(/\s+/).slice(0, 4).join(" ") || raw;
         const geo = args.geo || "india";
-        const limit = Math.min(Math.max(Number(args.limit) || 12, 1), 24);
+        const limit = Math.min(Math.max(Number(args.limit) || 16, 1), 30);
         let payload = null;
         try {
           const res = await doFetch(`${endpoint}?q=${encodeURIComponent(q)}&geo=${encodeURIComponent(geo)}&limit=${limit}`);
@@ -398,30 +469,41 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
         const titleOk = (j) => {
           const title = String(j.title || "").toLowerCase();
           const blob = `${title} ${String(j.description || "").slice(0, 400)}`;
-          if (ROLE_BLOCK.test(title) && !ROLE_ALLOW.test(title)) return false;
+          if (ROLE_BLOCK.test(title)) return false;
           if (!ROLE_ALLOW.test(title)) return false;
           if (LANG_BLOCK.test(blob)) return false;
           return true;
         };
-        const roleOk = (j) => !roleWords.length || roleWords.some((w) => `${j.title} ${j.description} ${(j.tags || []).join(" ")}`.toLowerCase().includes(w));
 
-        let jobs = (live ? payload.jobs : SAMPLE_JOBS).filter(titleOk).filter(roleOk);
-        let usedSnapshot = false;
-        if (jobs.length < 4) {
-          const cached = SNAPSHOT_JOBS.filter(titleOk).filter(roleOk);
-          if (cached.length > jobs.length) { jobs = cached; usedSnapshot = true; }
+        // With no live answer, the bundled snapshot of real listings is a better
+        // base than the sample openings: same shape, real postings, real links.
+        let jobs = (live ? payload.jobs : SNAPSHOT_JOBS).filter(titleOk);
+        let usedSnapshot = !live;
+        // A source can rate-limit or fail. Whatever is missing is topped up from
+        // the cache instead of leaving a thin or empty shortlist.
+        if (jobs.length < 8) {
+          const have = new Set(jobs.map((j) => `${j.title}|${j.company}`.toLowerCase()));
+          const fallback = (live ? SNAPSHOT_JOBS : SAMPLE_JOBS).filter(titleOk)
+            .filter((j) => !have.has(`${j.title}|${j.company}`.toLowerCase()));
+          if (fallback.length) { jobs = jobs.concat(fallback).slice(0, 30); usedSnapshot = true; }
         }
         state.jobs = jobs;
         state.live = live && !usedSnapshot;
         state.snapshot = usedSnapshot;
-        state.sources = live ? payload.sources || [] : ["Sample data"];
+        state.sources = live ? payload.sources || [] : ["cached snapshot"];
         state.query = q;
         state.geo = geo;
         return {
           count: jobs.length,
           live,
+          usedSnapshot,
+          perSource: (payload && payload.perSource) || {},
           sources: state.sources,
-          note: usedSnapshot ? "Live sources came back thin or off-role, so this is a cached snapshot of real listings bundled with the site." : live ? "Live listings from public job APIs, filtered to roles in your discipline." : "Live sources did not answer, so these are sample openings bundled with the site.",
+          note: usedSnapshot
+            ? `Live sources came back thin, so ${jobs.length} rows are topped up with a cached snapshot of real listings bundled with the site.`
+            : live
+              ? "Live listings from public job APIs, filtered to roles in your discipline."
+              : "Live sources did not answer, so these are sample openings bundled with the site.",
           jobs: jobs.map((j) => ({ id: j.id, title: j.title, company: j.company, location: j.location, salary: j.salary, source: j.source, url: j.url }))
         };
       }
@@ -435,16 +517,33 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
         const profile = state.profile;
         if (!profile) throw new Error("no CV parsed yet — the visitor needs to load a CV first");
         const jobs = state.jobs || [];
-        const geoOk = (j) => (/india|worldwide|anywhere|apac|asia/i.test(String(j.location || "")) ? 12 : 0);
-        const discOk = (j) => {
+        const geoOk = (j) => (/india|worldwide|anywhere|apac|asia/i.test(String(j.location || "")) ? 10 : 0);
+        // How close the opening is to the work this visitor wants. The posting
+        // body counts: a "Frontend Software Engineer" that says React / Next.js
+        // in its first lines is React work, whatever the title calls it.
+        const stackTier = (j) => {
           const t = String(j.title || "").toLowerCase();
-          if (/react|next\.?js|full.?stack|front.?end|node/.test(t)) return 30;
-          if (/developer|engineer|software|web/.test(t)) return 15;
+          const d = String(j.description || "").slice(0, 900).toLowerCase();
+          if (/react|next\.?js|full.?stack|mern/.test(t)) return 2;
+          if (/react|next\.?js|full.?stack/.test(d)) return 2;
+          if (/front.?end|web (developer|engineer)|javascript|typescript|node\.?js/.test(t)) return 1;
           return 0;
         };
+        const asked = (state.query || "").toLowerCase().split(/\s+/).filter((w) => w.length > 3);
+        const discOk = (j) => {
+          const t = String(j.title || "").toLowerCase();
+          let s = 0;
+          if (asked.some((w) => t.includes(w))) s += 6;
+          if (/senior|staff|lead|principal|director|manager|sr\./.test(t)) s -= 14;
+          return s;
+        };
+        const detailOk = (j, fit) => Math.min(12, Math.max(0, (fit.total - 4) * 2));
         const scored = jobs
-          .map((job) => { const fit = scoreFit(profile, job); return { ...job, fit, rank: fit.score + geoOk(job) + discOk(job) }; })
-          .sort((a, b) => b.rank - a.rank);
+          .map((job) => {
+            const fit = scoreFit(profile, job);
+            return { ...job, fit, stack: stackTier(job), rank: fit.score + geoOk(job) + discOk(job) + detailOk(job, fit) };
+          })
+          .sort((a, b) => (b.stack - a.stack) || (b.rank - a.rank));
         state.scored = scored;
         state.chosen = scored[0] || null;
         const top = Math.min(Math.max(Number(args.top) || 5, 1), scored.length || 1);
@@ -457,6 +556,10 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
             enoughDetail: j.fit.enoughDetail,
             evidenced: j.fit.evidenced,
             total: j.fit.total,
+            stack: j.fit.matched
+              .map((m) => m.requirement)
+              .filter((r) => /^(react|next\.js|typescript|javascript|node\.js|vue|angular|react native)$/i.test(r))
+              .slice(0, 3),
             matched: j.fit.matched.map((m) => ({ requirement: m.requirement, evidence: m.evidence })),
             missing: j.fit.missing.map((m) => m.requirement),
             extra: j.fit.extra

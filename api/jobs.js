@@ -1,26 +1,59 @@
-// Job search proxy. Two public, key-less sources, normalised into one shape.
-// Remotive asks that its listings link back to remotive.com and credit it as the source.
+// Job search proxy. Four public, key-less sources, normalised into one shape.
+// Jobicy, Remotive, Remote OK and Himalayas all ask to be credited and to send
+// the visitor to the original listing; every row keeps its source name and URL.
+//
+// The browser cannot call these directly (CORS), so this function does it and
+// does the first pass of filtering: a role family from the query is expanded
+// into the tags these boards actually index, adjacent titles are kept, and the
+// writers / recruiters / sales rows that come back from fuzzy search are
+// dropped here so the shortlist slots go to real engineering roles.
+
 const JOBICY = "https://jobicy.com/api/v2/remote-jobs";
 const REMOTIVE = "https://remotive.com/api/remote-jobs";
+const REMOTEOK = "https://remoteok.com/api";
+const HIMALAYAS = "https://himalayas.app/jobs/api";
+
+const UA = "ProofFit/0.1 (+https://prooffit-purple-hand-gang1.vercel.app)";
 
 const strip = (html) =>
   String(html || "")
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<li[^>]*>/gi, " • ")
+    .replace(/<\/(p|div|li|h[1-6])>/gi, "\n")
+    .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
-    .replace(/&#39;|&rsquo;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/\s+/g, " ")
+    .replace(/&#39;|&rsquo;|&apos;/g, "'")
+    .replace(/&quot;|&ldquo;|&rdquo;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
     .trim();
 
-const indiaish = (loc) => /india|worldwide|anywhere|apac|asia/i.test(String(loc || ""));
+const indiaish = (loc) => /india|worldwide|anywhere|apac|asia|global/i.test(String(loc || ""));
 
-async function getJson(url, ms = 8000) {
+// Engineering roles only. Adjacent titles are deliberately kept: a search for
+// "frontend developer" should still surface a web engineer or a full-stack role.
+const ROLE_ALLOW = /(developer|engineer|frontend|front[- ]end|backend|back[- ]end|full[- ]?stack|software|react|next\.?js|node\.?js|typescript|javascript|python|golang|java\b|devops|sre|mobile|android|ios|flutter|web|ui\b|programmer|sde\b|mern|mean\b)/i;
+const ROLE_BLOCK = /(office assistant|sales|customer engineer|solutions engineer|solutions architect|support engineer|service desk|help ?desk|copywriter|writer|recruiter|support|accountant|marketing|seo|content|customer service|admin|product manager|nurse|teacher|driver|data entry|virtual assistant|video editor|creative|executive assistant|paralegal|bookkeep|social media|business analyst|success manager|talent|sourcer|translator|interpreter)/i;
+const LANG_BLOCK = /(german|deutsch|fran[cç]ais|french|espa[nñ]ol|spanish|dutch|portugu[eê]s|portuguese|italiano|italian|japanese|korean|mandarin|polish|russian|arabic|turkish|vietnamese|thai|indonesian|swedish|danish|norwegian|hebrew|greek|czech|romanian|hungarian|finnish)/i;
+
+// Titles that carry a React / Next.js / full-stack signal. Used for ordering so
+// the top of the shortlist is the work this visitor actually wants.
+const STRONG = /(react|next\.?js|full[- ]?stack|mern|mean\b)/i;
+const ADJACENT = /(front[- ]?end|web (developer|engineer)|javascript|typescript|node\.?js|ui engineer)/i;
+
+async function getJson(url, ms = 6500) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), ms);
   try {
-    const res = await fetch(url, { signal: ctl.signal, headers: { accept: "application/json", "user-agent": "ProofFit/0.1 (+https://prooffit.vercel.app)" } });
+    const res = await fetch(url, {
+      signal: ctl.signal,
+      headers: { accept: "application/json", "user-agent": UA }
+    });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return await res.json();
   } finally {
@@ -28,93 +61,174 @@ async function getJson(url, ms = 8000) {
   }
 }
 
-async function fromJobicy(q, geo) {
-  const url = new URL(JOBICY);
-  url.searchParams.set("count", "20");
-  if (q) url.searchParams.set("tag", q.split(/\s+/)[0]);
-  if (geo) url.searchParams.set("geo", geo);
-  const data = await getJson(url.toString());
-  const jobs = data.jobs || data.data || [];
-  return jobs.map((j) => ({
-    id: `jobicy:${j.id}`,
-    title: j.jobTitle || j.title || "Untitled role",
-    company: j.companyName || j.company || "Unknown company",
-    location: j.jobGeo || j.candidate_required_location || geo || "India",
-    remote: true,
-    type: j.jobType || j.job_type || "",
-    salary: j.annualSalaryMin ? `${j.annualSalaryMin}-${j.annualSalaryMax || ""} ${j.salaryCurrency || ""}`.trim() : "",
-    tags: (j.jobIndustry || []).concat(j.jobLevel || []).slice(0, 8),
-    description: strip(j.jobDescription || j.description || "").slice(0, 4000),
-    url: j.url || j.jobUrl || "",
-    published: j.pubDate || "",
-    source: "Jobicy"
-  }));
+// Turn the visitor's query into the tags these four boards index. A role word
+// ("frontend") plus its real-world siblings, so adjacent titles survive.
+function planFor(query) {
+  const q = String(query || "").toLowerCase();
+  const family = /front|react|next|ui\b|web\b/.test(q)
+    ? "frontend"
+    : /full|stack|mern|mean/.test(q)
+      ? "fullstack"
+      : /back|node|api|python|java|django|go\b|php/.test(q)
+        ? "backend"
+        : /data|analyst|machine|ml\b/.test(q)
+          ? "data"
+          : /mobile|android|ios|flutter/.test(q)
+            ? "mobile"
+            : "general";
+  const tags = {
+    frontend: ["react", "frontend", "javascript", "typescript", "nextjs", "full-stack"],
+    fullstack: ["full-stack", "react", "node", "javascript", "typescript"],
+    backend: ["node", "backend", "python", "java", "api"],
+    data: ["data", "python", "sql", "analyst"],
+    mobile: ["android", "ios", "flutter", "react-native"],
+    general: ["developer", "engineer", "software", "javascript"]
+  }[family];
+  const searches = {
+    frontend: ["frontend", "react", "javascript"],
+    fullstack: ["full stack", "react", "node"],
+    backend: ["backend", "node", "python"],
+    data: ["data", "python", "analyst"],
+    mobile: ["android", "ios", "flutter"],
+    general: ["software developer", "developer", "engineer"]
+  }[family];
+  return { family, tags, searches };
 }
 
-async function fromRemotive(q) {
-  const url = new URL(REMOTIVE);
-  if (q) url.searchParams.set("search", q);
-  url.searchParams.set("limit", "20");
-  const data = await getJson(url.toString());
-  return (data.jobs || []).map((j) => ({
-    id: `remotive:${j.id}`,
-    title: j.title || "Untitled role",
-    company: j.company_name || "Unknown company",
-    location: j.candidate_required_location || "Remote",
-    remote: true,
-    type: j.job_type || "",
-    salary: j.salary || "",
-    tags: (j.tags || []).slice(0, 8),
-    description: strip(j.description || "").slice(0, 4000),
-    url: j.url || "",
-    published: j.publication_date || "",
-    source: "Remotive"
-  }));
+function keep(job) {
+  const title = String(job.title || "");
+  const blob = `${title} ${String(job.description || "").slice(0, 600)}`;
+  if (!title) return false;
+  if (ROLE_BLOCK.test(title)) return false;
+  if (!ROLE_ALLOW.test(title)) return false;
+  if (LANG_BLOCK.test(blob)) return false;
+  if (String(job.description || "").length < 120) return false;
+  return true;
 }
 
-
-async function fromRemoteOK(q) {
-  const data = await getJson("https://remoteok.com/api", 9000);
-  const first = String(q || "").toLowerCase().split(/\s+/)[0];
-  return (Array.isArray(data) ? data : [])
-    .filter((j) => j && j.position)
-    .slice(0, 25)
-    .map((j) => ({
-      id: `remoteok:${j.id || j.slug || j.position}`,
-      title: j.position,
-      company: j.company || "Unknown company",
-      location: j.location || "Remote",
-      remote: true,
-      type: "",
-      salary: j.salary_min ? `$${Math.round(j.salary_min / 1000)}k-$${Math.round((j.salary_max || j.salary_min) / 1000)}k` : "",
-      tags: (j.tags || []).slice(0, 8),
-      description: strip(j.description || "").slice(0, 4000),
-      url: j.url || j.apply_url || "",
-      published: j.date || "",
-      source: "RemoteOK"
-    }));
+async function fromJobicy(tags) {
+  const urls = tags.slice(0, 3).map((tag) => {
+    const url = new URL(JOBICY);
+    url.searchParams.set("count", "50");
+    url.searchParams.set("tag", tag);
+    return url.toString();
+  });
+  const pages = await Promise.allSettled(urls.map((u) => getJson(u)));
+  const out = [];
+  for (const page of pages) {
+    if (page.status !== "fulfilled") continue;
+    const jobs = page.value.jobs || page.value.data || [];
+    for (const j of jobs) {
+      out.push({
+        id: `jobicy:${j.id}`,
+        title: j.jobTitle || j.title || "Untitled role",
+        company: j.companyName || j.company || "Unknown company",
+        location: j.jobGeo || j.candidate_required_location || "Remote",
+        remote: true,
+        type: j.jobType || j.job_type || "",
+        salary: j.annualSalaryMin ? `${j.annualSalaryMin}-${j.annualSalaryMax || ""} ${j.salaryCurrency || ""}`.trim() : "",
+        tags: (j.jobIndustry || []).concat(j.jobLevel || []).slice(0, 8),
+        description: strip(j.jobDescription || j.description || "").slice(0, 4000),
+        url: j.url || j.jobUrl || "",
+        published: j.pubDate || "",
+        source: "Jobicy"
+      });
+    }
+  }
+  return out;
 }
 
-async function fromHimalayas(q) {
-  const data = await getJson("https://himalayas.app/jobs/api?limit=50", 9000);
-  const list = data.jobs || data.data || [];
-  const first = String(q || "").toLowerCase().split(/\s+/)[0];
-  return list
-    .slice(0, 25)
-    .map((j) => ({
-      id: `himalayas:${j.guid || j.id || j.title}`,
-      title: j.title || "Untitled role",
-      company: j.companyName || j.company || "Unknown company",
-      location: (j.locationRestrictions || []).join(", ") || "Remote",
-      remote: true,
-      type: j.employmentType || "",
-      salary: j.minSalary ? `${j.minSalary}-${j.maxSalary || ""} ${j.currency || ""}`.trim() : "",
-      tags: (j.categories || []).slice(0, 8),
-      description: strip(j.description || "").slice(0, 4000),
-      url: j.applicationLink || j.url || "",
-      published: j.pubDate || "",
-      source: "Himalayas"
-    }));
+async function fromRemotive(searches) {
+  const urls = [
+    `${REMOTIVE}?category=software-dev&limit=50`,
+    ...searches.slice(0, 2).map((s) => `${REMOTIVE}?search=${encodeURIComponent(s)}&limit=30`)
+  ];
+  const pages = await Promise.allSettled(urls.map((u) => getJson(u)));
+  const out = [];
+  for (const page of pages) {
+    if (page.status !== "fulfilled") continue;
+    for (const j of page.value.jobs || []) {
+      out.push({
+        id: `remotive:${j.id}`,
+        title: j.title || "Untitled role",
+        company: j.company_name || "Unknown company",
+        location: j.candidate_required_location || "Remote",
+        remote: true,
+        type: j.job_type || "",
+        salary: j.salary || "",
+        tags: (j.tags || []).slice(0, 8),
+        description: strip(j.description || "").slice(0, 4000),
+        url: j.url || "",
+        published: j.publication_date || "",
+        source: "Remotive"
+      });
+    }
+  }
+  return out;
+}
+
+// Remote OK indexes by tag, so ask it for the tags rather than taking the raw
+// recent feed (which is mostly whatever was posted last, in any discipline).
+async function fromRemoteOK(tags) {
+  const wanted = tags.slice(0, 4);
+  const pages = await Promise.allSettled(wanted.map((t) => getJson(`${REMOTEOK}?tag=${encodeURIComponent(t)}`, 7000)));
+  const out = [];
+  for (const page of pages) {
+    if (page.status !== "fulfilled") continue;
+    const rows = Array.isArray(page.value) ? page.value : [];
+    for (const j of rows) {
+      if (!j || !j.position) continue;
+      out.push({
+        id: `remoteok:${j.id || j.slug || j.position}`,
+        title: j.position,
+        company: j.company || "Unknown company",
+        location: j.location || "Remote",
+        remote: true,
+        type: "",
+        salary: j.salary_min ? `$${Math.round(j.salary_min / 1000)}k-$${Math.round((j.salary_max || j.salary_min) / 1000)}k` : "",
+        tags: (j.tags || []).slice(0, 8),
+        description: strip(j.description || "").slice(0, 4000),
+        url: j.url || j.apply_url || "",
+        published: j.date || "",
+        source: "RemoteOK"
+      });
+    }
+  }
+  return out;
+}
+
+// Himalayas pages with a cursor (20 a page). Read a few pages rather than only
+// the newest twenty, which is a slice of whatever was posted that hour.
+async function fromHimalayas(pages = 4) {
+  const out = [];
+  let cursor = "";
+  for (let i = 0; i < pages; i += 1) {
+    let data;
+    try {
+      data = await getJson(`${HIMALAYAS}?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+    } catch {
+      break;
+    }
+    for (const j of data.jobs || []) {
+      out.push({
+        id: `himalayas:${j.guid || j.id || j.title}`,
+        title: j.title || "Untitled role",
+        company: j.companyName || j.company || "Unknown company",
+        location: (j.locationRestrictions || []).join(", ") || "Remote",
+        remote: true,
+        type: j.employmentType || "",
+        salary: j.minSalary ? `${j.minSalary}-${j.maxSalary || ""} ${j.currency || ""}`.trim() : "",
+        tags: (j.categories || []).slice(0, 8),
+        description: strip(j.description || j.excerpt || "").slice(0, 4000),
+        url: j.applicationLink || j.guid || "",
+        published: j.pubDate || "",
+        source: "Himalayas"
+      });
+    }
+    cursor = data.nextCursor;
+    if (!cursor) break;
+  }
+  return out;
 }
 
 module.exports = async function handler(req, res) {
@@ -123,22 +237,54 @@ module.exports = async function handler(req, res) {
   const params = new URL(req.url, "http://localhost").searchParams;
   const q = (params.get("q") || "").slice(0, 80).trim();
   const geo = (params.get("geo") || "india").slice(0, 24).trim();
-  const limit = Math.min(Math.max(parseInt(params.get("limit") || "12", 10) || 12, 1), 24);
+  const limit = Math.min(Math.max(parseInt(params.get("limit") || "16", 10) || 16, 1), 40);
+  const plan = planFor(q);
 
   const errors = [];
-  const batches = await Promise.allSettled([fromJobicy(q, geo), fromRemotive(q), fromRemoteOK(q), fromHimalayas(q)]);
+  const batches = await Promise.allSettled([
+    fromJobicy(plan.tags),
+    fromRemotive(plan.searches),
+    fromRemoteOK(plan.tags),
+    fromHimalayas(4)
+  ]);
+  const names = ["jobicy", "remotive", "remoteok", "himalayas"];
   let jobs = [];
+  const perSource = {};
   for (const [i, b] of batches.entries()) {
-    if (b.status === "fulfilled") jobs = jobs.concat(b.value);
-    else errors.push(`${["jobicy", "remotive", "remoteok", "himalayas"][i]}: ${b.reason && b.reason.message}`);
+    if (b.status === "fulfilled") {
+      const rows = b.value.filter(keep);
+      perSource[names[i]] = rows.length;
+      jobs = jobs.concat(rows);
+    } else {
+      perSource[names[i]] = 0;
+      errors.push(`${names[i]}: ${b.reason && b.reason.message}`);
+    }
   }
 
-  const seen = new Set();
-  jobs = jobs.filter((j) => {
-    const key = `${j.title}|${j.company}`.toLowerCase().replace(/\s+/g, " ");
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
+  // Same opening syndicated on two boards: keep the first, prefer the row that
+  // carries a description (that is what the Matcher scores against).
+  const seen = new Map();
+  for (const job of jobs) {
+    const key = `${job.title}|${job.company}`.toLowerCase().replace(/[^a-z0-9|]/g, "").replace(/\s+/g, "");
+    const prev = seen.get(key);
+    if (!prev || (prev.description || "").length < (job.description || "").length) seen.set(key, job);
+  }
+  jobs = [...seen.values()];
+
+  // India-eligible first, then the work this visitor wants, then roles that do
+  // not ask for a decade of seniority. Nothing is dropped for being senior; it
+  // just sorts below the roles a final-year student can actually apply to.
+  const rank = (j) => {
+    const title = String(j.title || "");
+    const loc = indiaish(j.location) ? 2 : 0;
+    const disc = STRONG.test(title) ? 3 : ADJACENT.test(title) ? 2 : 1;
+    const senior = /(senior|staff|lead|principal|head of|director|manager|sr\.)/i.test(title) ? -2 : 0;
+    return loc + disc + senior;
+  };
+  jobs.sort((a, b) => {
+    const d = rank(b) - rank(a);
+    if (d) return d;
+    return String(b.published || "").localeCompare(String(a.published || ""));
   });
 
   const india = jobs.filter((j) => indiaish(j.location));
@@ -147,8 +293,11 @@ module.exports = async function handler(req, res) {
   res.status(200).json({
     query: q,
     geo,
+    family: plan.family,
     count: Math.min(ordered.length, limit),
     totalFound: ordered.length,
+    indiaAvailable: india.length,
+    perSource,
     live: ordered.length > 0,
     sources: [...new Set(ordered.map((j) => j.source))],
     errors,

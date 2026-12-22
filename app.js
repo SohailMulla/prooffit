@@ -95,11 +95,12 @@ function renderShortlist(ranked) {
   $("#shortlist").innerHTML = ranked.map((j) => {
     const evidence = j.matched.slice(0, 4).map((m) => `<li><span class="k">${esc(m.requirement)}</span> — <span class="q">${esc(String(m.evidence).slice(0, 90))}</span></li>`).join("");
     const gaps = j.missing.length ? j.missing.map((m) => `<span class="chip gap">${esc(m)}</span>`).join("") : `<span class="chip ok">no gaps found</span>`;
+    const stack = (j.stack || []).length ? `<span class="badge stack">${j.stack.map(esc).join(" · ")}</span>` : "";
     return `<div class="job">
-      <div class="job-top"><h3>${esc(j.title)} · ${esc(j.company)}</h3><span class="badge">${j.enoughDetail === false ? "not enough detail to score" : j.score + "% coverage"}</span></div>
+      <div class="job-top"><h3>${esc(j.title)} · ${esc(j.company)}</h3><span class="badge">${j.enoughDetail === false ? "not enough detail to score" : j.score + "% coverage"}</span>${stack}</div>
       ${j.enoughDetail === false
         ? `<div class="meta">This posting states only ${j.total} requirement${j.total === 1 ? "" : "s"}, so no coverage is claimed. Read it yourself.</div>`
-        : `<div class="cov"><div class="cov-bar" style="width:${Math.max(4, Math.min(100, Math.round((j.evidenced / Math.max(j.total, 1)) * 100)))}%"></div></div>
+        : `<div class="cov"><div class="cov-bar" style="width:${Math.max(4, Math.min(100, j.score))}%"></div></div>
       <div class="meta"><b>${j.evidenced} of ${j.total}</b> requirements evidenced from your CV · ${j.total - j.evidenced} named gap${j.total - j.evidenced === 1 ? "" : "s"}</div>`}
       <ul class="evidence">${evidence || "<li>no matching CV line found</li>"}</ul>
       <div class="gaps">${gaps}</div>
@@ -194,7 +195,11 @@ async function runPipeline() {
       } else if (ev.type === "tool_result") {
         const r = ev.result || {};
         if (ev.tool === "website_search_jobs") {
-          renderOpenings(r.jobs || [], r.live ? `live · ${(r.sources || []).join(", ")}` : "sample data");
+          const per = Object.entries(r.perSource || {}).map(([k, v]) => `${k} ${v}`).join(", ");
+          const label = r.live
+            ? `${r.usedSnapshot ? "live + cached" : "live"} · ${(r.sources || []).join(", ")}${per ? ` · ${per}` : ""}`
+            : "cached snapshot";
+          renderOpenings(r.jobs || [], label);
           setNode("searcher", "done");
           setEdge("searcher-matcher", "matcher", true);
         }
