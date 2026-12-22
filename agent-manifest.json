@@ -1,0 +1,53 @@
+{
+  "spec_version": "0.3",
+  "conforms_to": "https://github.com/cognizant-ai-labs/agentic-web/blob/main/docs/worldwide_agentic_web_mvp_spec.md",
+  "brand": "ProofFit",
+  "site_name": "ProofFit",
+  "description": "An India-first job-hunt pipeline that runs in the visitor's browser: search openings, score fit with evidence quoted from your own CV, draft the application, keep the tracker.",
+  "license": "MIT",
+  "networks": [
+    {
+      "name": "prooffit",
+      "front_man": "conductor",
+      "hocon": "./prooffit.network.json",
+      "description": "Four specialist agents behind one conductor: searcher, matcher, writer, tracker.",
+      "tags": ["job-search", "agentified-website", "browser-runtime"],
+      "sample_queries": [
+        "Find frontend developer roles in Mumbai for my CV",
+        "Which openings best fit me, and what am I missing?",
+        "Draft an application for the top match"
+      ]
+    }
+  ],
+  "llm_router": {
+    "mode": "byok",
+    "base_url": "https://api.openai.com/v1",
+    "byok_router": "https://api.openai.com/v1",
+    "note": "No publisher key is shipped. Visitors bring their own OpenAI-compatible router; the key stays in this browser and is sent only to that router.",
+    "scripted_fallback": true
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "No peer network is published yet. Any peer call requires the visitor's consent first."
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "direct_byok": true,
+    "public_mcp_facade": false
+  },
+  "theme": { "primary": "#4ade80" },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [{ "network": "prooffit", "front_man": "conductor", "aliases": ["prooffit", "conductor"], "url": "prooffit" }],
+    "imports": [],
+    "link_updates": { "mode": "browser-local" }
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "agentTools": ["search_jobs", "score_fit", "draft_application", "save_job", "set_followup", "list_tracker"]
+  }
+}
