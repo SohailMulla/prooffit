@@ -13,7 +13,26 @@ const REMOTIVE = "https://remotive.com/api/remote-jobs";
 const REMOTEOK = "https://remoteok.com/api";
 const HIMALAYAS = "https://himalayas.app/jobs/api";
 
-const UA = "ProofFit/0.1 (+https://prooffit-purple-hand-gang1.vercel.app)";
+const UA = "ProofFit/0.1 (+https://prooffit-seven.vercel.app)";
+
+// These boards rate-limit, and a demo should not go thin because one of them
+// said no this minute. Keep the last good rows per source in memory (a warm
+// function instance serves the next search from here) and fall back to them
+// when a fetch fails or comes back empty.
+const MEMO = new Map();
+const MEMO_TTL = 10 * 60 * 1000;
+async function remembered(key, load) {
+  const hit = MEMO.get(key);
+  if (hit && Date.now() - hit.at < MEMO_TTL) return hit.rows;
+  try {
+    const rows = await load();
+    if (rows && rows.length) { MEMO.set(key, { at: Date.now(), rows }); return rows; }
+  } catch (err) {
+    if (hit) return hit.rows;
+    throw err;
+  }
+  return hit ? hit.rows : [];
+}
 
 const strip = (html) =>
   String(html || "")
@@ -41,10 +60,16 @@ const ROLE_ALLOW = /(developer|engineer|frontend|front[- ]end|backend|back[- ]en
 const ROLE_BLOCK = /(office assistant|sales|customer engineer|solutions engineer|solutions architect|support engineer|service desk|help ?desk|copywriter|writer|recruiter|support|accountant|marketing|seo|content|customer service|admin|product manager|nurse|teacher|driver|data entry|virtual assistant|video editor|creative|executive assistant|paralegal|bookkeep|social media|business analyst|success manager|talent|sourcer|translator|interpreter)/i;
 const LANG_BLOCK = /(german|deutsch|fran[cç]ais|french|espa[nñ]ol|spanish|dutch|portugu[eê]s|portuguese|italiano|italian|japanese|korean|mandarin|polish|russian|arabic|turkish|vietnamese|thai|indonesian|swedish|danish|norwegian|hebrew|greek|czech|romanian|hungarian|finnish)/i;
 
-// Titles that carry a React / Next.js / full-stack signal. Used for ordering so
-// the top of the shortlist is the work this visitor actually wants.
-const STRONG = /(react|next\.?js|full[- ]?stack|mern|mean\b)/i;
-const ADJACENT = /(front[- ]?end|web (developer|engineer)|javascript|typescript|node\.?js|ui engineer)/i;
+// What "the work this visitor asked for" looks like in a title, per role family.
+// Ordering uses it so a backend search does not float React roles to the top.
+const SIGNALS = {
+  frontend: { strong: /(react|next\.?js|full[- ]?stack|mern|mean\b|front[- ]?end)/i, adjacent: /(web|javascript|typescript|ui|node\.?js)/i },
+  fullstack: { strong: /(full[- ]?stack|react|next\.?js|mern|mean\b)/i, adjacent: /(front[- ]?end|back[- ]?end|node\.?js|web)/i },
+  backend: { strong: /(back[- ]?end|node\.?js|python|java\b|golang|go\b|api|django|spring|rails|php)/i, adjacent: /(software|engineer|developer|systems|platform)/i },
+  data: { strong: /(data|analyst|analytics|machine learning|ml\b|scientist|sql)/i, adjacent: /(python|engineer|developer|platform)/i },
+  mobile: { strong: /(android|ios|flutter|react native|mobile)/i, adjacent: /(engineer|developer)/i },
+  general: { strong: /(software|engineer|developer|react|full[- ]?stack)/i, adjacent: /./ }
+};
 
 async function getJson(url, ms = 6500) {
   const ctl = new AbortController();
@@ -242,10 +267,10 @@ module.exports = async function handler(req, res) {
 
   const errors = [];
   const batches = await Promise.allSettled([
-    fromJobicy(plan.tags),
-    fromRemotive(plan.searches),
-    fromRemoteOK(plan.tags),
-    fromHimalayas(4)
+    remembered(`jobicy:${plan.tags.join(",")}`, () => fromJobicy(plan.tags)),
+    remembered(`remotive:${plan.searches.join(",")}`, () => fromRemotive(plan.searches)),
+    remembered(`remoteok:${plan.tags.join(",")}`, () => fromRemoteOK(plan.tags)),
+    remembered("himalayas:4", () => fromHimalayas(4))
   ]);
   const names = ["jobicy", "remotive", "remoteok", "himalayas"];
   let jobs = [];
@@ -274,10 +299,11 @@ module.exports = async function handler(req, res) {
   // India-eligible first, then the work this visitor wants, then roles that do
   // not ask for a decade of seniority. Nothing is dropped for being senior; it
   // just sorts below the roles a final-year student can actually apply to.
+  const signal = SIGNALS[plan.family] || SIGNALS.general;
   const rank = (j) => {
     const title = String(j.title || "");
     const loc = indiaish(j.location) ? 2 : 0;
-    const disc = STRONG.test(title) ? 3 : ADJACENT.test(title) ? 2 : 1;
+    const disc = signal.strong.test(title) ? 3 : signal.adjacent.test(title) ? 2 : 1;
     const senior = /(senior|staff|lead|principal|head of|director|manager|sr\.)/i.test(title) ? -2 : 0;
     return loc + disc + senior;
   };

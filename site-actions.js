@@ -180,7 +180,7 @@ export function scoreFit(profile, job) {
   // posting actually stated, and withhold a score when there is too little to judge.
   // 100% is reserved for a posting that states ten or more requirements; a
   // shorter posting can be well matched without claiming a perfect fit.
-  const cap = reqs.length >= 10 ? 100 : reqs.length >= 8 ? 92 : reqs.length >= 6 ? 84 : reqs.length >= 4 ? 72 : 0;
+  const cap = reqs.length >= 10 ? 100 : reqs.length >= 8 ? 90 : reqs.length >= 6 ? 80 : reqs.length >= 4 ? 62 : 0;
   const score = enoughDetail ? Math.min(raw, cap) : 0;
   return { score, raw, enoughDetail, matched, missing, extra, total: reqs.length, evidenced: matched.length };
 }
@@ -493,6 +493,7 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
         state.sources = live ? payload.sources || [] : ["cached snapshot"];
         state.query = q;
         state.geo = geo;
+        state.family = (payload && payload.family) || "general";
         return {
           count: jobs.length,
           live,
@@ -521,12 +522,20 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
         // How close the opening is to the work this visitor wants. The posting
         // body counts: a "Frontend Software Engineer" that says React / Next.js
         // in its first lines is React work, whatever the title calls it.
+        const STACK = {
+          frontend: [/react|next\.?js|full.?stack|mern|front.?end/, /react|next\.?js|full.?stack/],
+          fullstack: [/full.?stack|react|next\.?js|mern/, /full.?stack|react|next\.?js/],
+          backend: [/back.?end|node\.?js|python|java\b|golang|go\b|api|django|rails|php/, /back.?end|node|python|api/],
+          data: [/data|analyst|analytics|machine learning|ml\b|scientist|sql/, /data|analyst|python|sql/],
+          mobile: [/android|ios|flutter|react native|mobile/, /android|ios|flutter|mobile/],
+          general: [/software|engineer|developer|react|full.?stack/, /react|next\.?js|full.?stack/]
+        }[state.family] || [/(software|engineer|developer)/, /(react|full.?stack)/];
         const stackTier = (j) => {
           const t = String(j.title || "").toLowerCase();
           const d = String(j.description || "").slice(0, 900).toLowerCase();
-          if (/react|next\.?js|full.?stack|mern/.test(t)) return 2;
-          if (/react|next\.?js|full.?stack/.test(d)) return 2;
-          if (/front.?end|web (developer|engineer)|javascript|typescript|node\.?js/.test(t)) return 1;
+          if (STACK[0].test(t)) return 2;
+          if (STACK[1].test(d)) return 2;
+          if (/front.?end|web (developer|engineer)|javascript|typescript|node\.?js|engineer|developer/.test(t)) return 1;
           return 0;
         };
         const asked = (state.query || "").toLowerCase().split(/\s+/).filter((w) => w.length > 3);
@@ -543,7 +552,7 @@ export function createSiteActions({ storage = makeStorage(), fetchImpl, endpoint
             const fit = scoreFit(profile, job);
             return { ...job, fit, stack: stackTier(job), rank: fit.score + geoOk(job) + discOk(job) + detailOk(job, fit) };
           })
-          .sort((a, b) => (b.stack - a.stack) || (b.rank - a.rank));
+          .sort((a, b) => (b.stack - a.stack) || (b.fit.score - a.fit.score) || (b.rank - a.rank));
         state.scored = scored;
         state.chosen = scored[0] || null;
         const top = Math.min(Math.max(Number(args.top) || 5, 1), scored.length || 1);

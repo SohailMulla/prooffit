@@ -195,9 +195,10 @@ async function runPipeline() {
       } else if (ev.type === "tool_result") {
         const r = ev.result || {};
         if (ev.tool === "website_search_jobs") {
-          const per = Object.entries(r.perSource || {}).map(([k, v]) => `${k} ${v}`).join(", ");
+          const names = { jobicy: "Jobicy", remotive: "Remotive", remoteok: "Remote OK", himalayas: "Himalayas" };
+          const per = Object.entries(r.perSource || {}).map(([k, v]) => `${names[k] || k} ${v}`).join(" · ");
           const label = r.live
-            ? `${r.usedSnapshot ? "live + cached" : "live"} · ${(r.sources || []).join(", ")}${per ? ` · ${per}` : ""}`
+            ? `${r.usedSnapshot ? "live + cached" : "live"} · ${(r.jobs || []).length} rows${per ? ` · ${per}` : ""}`
             : "cached snapshot";
           renderOpenings(r.jobs || [], label);
           setNode("searcher", "done");
