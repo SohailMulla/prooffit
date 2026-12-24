@@ -313,17 +313,173 @@ export function scoreFit(profile, job) {
   return { score, raw, cap, enoughDetail, matched, missing, extra, total: reqs.length, evidenced: matched.length, totalWeight, earnedWeight };
 }
 
+// ---- The letter ---------------------------------------------------------
+// A bullet in the letter has to read as a receipt: the requirement on the left,
+// and on the right only the fragment of the CV that answers it. The raw CV line
+// is still the receipt shown in the shortlist; it is not what goes into the
+// letter. A pasted skills row ("Tools: Git, GitHub, Docker, VS Code, Android
+// Studio") labels the wrong thing and repeats the tool it claims to prove.
+const LETTER_LEAD = /^[•·*\-–—]\s*/;
+const LETTER_LIST_SPLIT = /\s*[,;|·]\s*/;
+
+function requirementAliases(label) {
+  const key = clean(label).toLowerCase();
+  const skill = SKILLS.find((s) => s.label.toLowerCase() === key);
+  const aliases = skill ? [skill.label.toLowerCase(), ...skill.aliases.map((a) => clean(a).toLowerCase())] : [key];
+  return aliases.filter(Boolean);
+}
+
+const mentionsRequirement = (text, aliases) => aliases.some((a) => a && matchesAlias(text, a));
+
+// "Languages Python" is the row heading glued to its first item when the CV
+// gives no colon; the bullet wants "Python", not the heading.
+function trimToMatch(item, requirement, aliases) {
+  const lower = String(item || "").toLowerCase();
+  const needles = [String(requirement || "").toLowerCase(), ...aliases].filter((a) => a && a.length >= 3);
+  let best = -1;
+  for (const a of needles) {
+    const i = lower.indexOf(a);
+    if (i > 0 && lower[i - 1] === " " && (best === -1 || i < best)) best = i;
+  }
+  return best > 0 ? item.slice(best).trim() : item;
+}
+
+// Two shapes of CV line. A skills row is a heading and a run of short items; a
+// project or role line is a sentence or a name plus its stack. They need
+// different treatment.
+function readEvidenceLine(line) {
+  const text = clean(String(line || "").replace(LETTER_LEAD, ""));
+  const heading = /^([A-Za-z][A-Za-z0-9 &/+.-]{1,30}):\s+(.+)$/.exec(text);
+  const body = heading ? heading[2] : text;
+  // A project row names the project, then its stack: "QRGrow | qrgrow.in
+  // React.js · Next.js". The name is the head; the stack is the evidence.
+  const named = /^(.{2,60}?)\s[—–|]\s(.+)$/.exec(body);
+  const head = named ? named[1].trim() : "";
+  const rest = named ? named[2] : body;
+  const items = rest.split(LETTER_LIST_SPLIT).map((s) => s.trim()).filter(Boolean);
+  // A skills row is a run of short items with no sentence punctuation; a project
+  // or role line is prose, and a comma inside it does not make it a list. A dot
+  // inside "React.js" is not a full stop.
+  const sentencePunctuation = /;|\.(\s|$)/.test(rest);
+  const isList = !sentencePunctuation && (items.length >= 3 || (Boolean(heading || head) && items.length >= 2));
+  return { text, heading: heading ? heading[1].trim() : "", head, body, rest, items, isList };
+}
+
+// A URL in a stack list is not evidence.
+const withoutLinks = (item) => String(item || "").replace(/^\S*\.(?:in|com|app|dev|io|me|net|org)\b\S*\s*/i, "").replace(/\bhttps?:\/\/\S+/gi, "").trim();
+
+// The fragment of the CV line that actually answers the requirement.
+function evidencePhrase(requirement, line) {
+  const ev = readEvidenceLine(line);
+  if (!ev.text || /^\(listed in skills section\)$/i.test(ev.text)) return "";
+  const aliases = requirementAliases(requirement);
+
+  if (ev.isList) {
+    const matching = ev.items.filter((it) => mentionsRequirement(it, aliases));
+    if (ev.head) {
+      // The project name is what makes a stack row checkable, so quote the row
+      // with its name rather than a stray stack item.
+      const stack = ev.items.map(withoutLinks).filter(Boolean);
+      return stack.length ? `${ev.head} — ${stack.join(", ")}` : ev.head;
+    }
+    // A row that only names the requirement itself ("Tools: Git, GitHub, Docker"
+    // for Docker) proves nothing on its own, so point at where the CV says it
+    // rather than repeating the word back at the reader.
+    const trimmed = matching.map((it) => trimToMatch(it, requirement, aliases));
+    const onlyTheWord = trimmed.length === 1 && trimmed[0].toLowerCase() === String(requirement || "").toLowerCase();
+    if (onlyTheWord) return ev.heading ? `listed in my CV's ${ev.heading} row` : "listed in my CV's skills section";
+    if (trimmed.length) return trimmed.slice(0, 2).join(", ");
+    return ev.heading || ev.items.slice(0, 3).map(withoutLinks).join(", ");
+  }
+
+  // A sentence: keep the project or role name, then the clause that carries the
+  // requirement. The name is what makes the line checkable, the clause is the
+  // evidence, and the rest of the sentence stays out of the letter.
+  const dash = ev.rest.search(/\s[—–]\s/);
+  const head = ev.head || (dash > 0 ? ev.rest.slice(0, dash).trim() : "");
+  const rest = ev.head ? ev.rest : dash > 0 ? ev.rest.slice(dash + 3) : ev.rest;
+  const sentences = rest.split(/\.\s+(?=[A-Z])/).map((s) => s.trim()).filter(Boolean);
+  const sentence = sentences.find((s) => mentionsRequirement(s, aliases)) || sentences[0] || rest;
+  const clauses = sentence
+    .split(head ? /\s*;\s*/ : /\s*;\s*|\s*,\s*/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const built = clauses.find((c) => /^(built|written|made|developed|deployed|shipped)\b/i.test(c) && mentionsRequirement(c, aliases));
+  const at = clauses.findIndex((c) => mentionsRequirement(c, aliases));
+  let pick = built || clauses[at] || clauses[0] || rest;
+  // Without a project name in front, the lead-in is what makes the clause read
+  // as a sentence ("Built and maintained web pages with HTML, CSS and
+  // JavaScript"), so keep it when it fits and drop it when it does not.
+  if (!head && !built && at > 0) {
+    const lead = clauses.slice(0, at + 1).join(", ");
+    pick = lead.length <= 120 ? lead : pick;
+  }
+  if (!head && !built && pick === clauses[at]) pick = pick.charAt(0).toUpperCase() + pick.slice(1);
+  const sentenceText = pick.replace(/[.;]+$/, "");
+  const phrase = sentenceText.length > 140 ? `${sentenceText.slice(0, 140).replace(/\s\S*$/, "")}…` : sentenceText;
+  return head ? `${head} — ${phrase}` : phrase;
+}
+
+// One bullet per piece of evidence: two requirements the same CV line answers
+// share a bullet instead of repeating it.
+function letterBullets(fit) {
+  const bullets = [];
+  for (const m of fit.matched.slice(0, 6)) {
+    const phrase = evidencePhrase(m.requirement, m.evidence);
+    if (!phrase) continue;
+    const same = bullets.find((b) => b.phrase === phrase);
+    if (same) { if (!same.labels.includes(m.requirement)) same.labels.push(m.requirement); continue; }
+    bullets.push({ labels: [m.requirement], phrase });
+  }
+  return bullets.slice(0, 4).map((b) => `- ${b.labels.join(" and ")}: ${b.phrase}`);
+}
+
+// The graduation date comes from the CV and nowhere else: a month is quoted only
+// when the CV states one, and a year only when it does. Nothing is assumed.
+const MONTH_PATTERN = "(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|jul(?:y)?|aug(?:ust)?|sep(?:t|tember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
+const MONTH_NAMES = { jan: "January", feb: "February", mar: "March", apr: "April", may: "May", jun: "June", jul: "July", aug: "August", sep: "September", oct: "October", nov: "November", dec: "December" };
+const monthName = (m) => MONTH_NAMES[String(m || "").slice(0, 3).toLowerCase()] || "";
+
+export function graduationFrom(rawText) {
+  const flat = String(rawText || "").replace(/\s+/g, " ");
+  const named = [
+    new RegExp(`(?:expected|expecting|graduat\\w*|completion)[^.;]{0,30}?\\b${MONTH_PATTERN}\\.?\\s+(20\\d\\d)\\b`, "i"),
+    new RegExp(`\\b${MONTH_PATTERN}\\.?\\s+(20\\d\\d)\\s*\\(?\\s*(?:expected|anticipated|graduating)\\b`, "i")
+  ];
+  for (const re of named) {
+    const m = re.exec(flat);
+    if (m && monthName(m[1])) return { month: monthName(m[1]), year: m[2], text: `${monthName(m[1])} ${m[2]}` };
+  }
+  const yearOnly = [
+    /\b(20\d\d)\s*\(\s*(?:expected|anticipated|graduating)\s*\)/i,
+    /(?:expected|expecting|graduating|graduation|completion)[^.;]{0,30}?\b(20\d\d)\b/i
+  ];
+  for (const re of yearOnly) {
+    const m = re.exec(flat);
+    if (m) return { month: "", year: m[1], text: m[1] };
+  }
+  return null;
+}
+
 function draftFor(profile, job, fit) {
   const name = profile.name || "Your name";
   const contact = [profile.email, profile.phone].filter(Boolean).join(" · ");
-  const bullets = fit.matched.slice(0, 4).map((m) => `- ${m.requirement}: ${m.evidence}`);
-  const gap = fit.missing[0]?.requirement;
+  const bullets = letterBullets(fit);
+  const grad = graduationFrom(profile.rawText);
+  const student = grad
+    ? `I'm a Computer Science and Engineering student graduating in ${grad.text}`
+    : "I'm a Computer Science and Engineering student";
+  // A gap label truncated from the posting can end in a half-open bracket; the
+  // sentence has to read as one sentence, so drop the dangling fragment.
+  const gap = clean(fit.missing[0]?.requirement || "")
+    .replace(/\s*\([^)]*[…\.]{0,3}$/, "")
+    .replace(/[…\s]+$/, "");
   const lines = [
     `Subject: Application — ${job.title} at ${job.company}`,
     "",
     `Hi ${job.company} team,`,
     "",
-    `I'm applying for ${job.title}. I'm a Computer Science and Engineering student graduating in June 2027, and I build web products end to end. Below is what lines up with your posting, with the receipt from my CV.`,
+    `I'm applying for ${job.title}. ${student}, and I build web products end to end. Below is what lines up with your posting, with the receipt from my CV.`,
     "",
     "What lines up:",
     ...(bullets.length ? bullets : ["- (no direct keyword match found — see the gaps below)"]),
